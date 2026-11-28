@@ -138,12 +138,12 @@ foreach ($secret in $secrets) {
 
 Write-Host "`nFire base Secrets (copiados de .env):" -ForegroundColor Cyan
 $firebaseSecrets = @(
-    @{Name = "NEXT_PUBLIC_FIREBASE_PROJECT_ID"; Value = "origen-erp-guatemala"}
+    @{Name = "NEXT_PUBLIC_FIREBASE_PROJECT_ID"; Value = "[Configurado en Vercel]"}
     @{Name = "NEXT_PUBLIC_FIREBASE_API_KEY"; Value = "[Configurado]"}
-    @{Name = "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN"; Value = "origen-erp-guatemala.firebaseapp.com"}
-    @{Name = "NEXT_PUBLIC_FIREBASE_APP_ID"; Value = "1:893831571998:web:4e38903eeb0dff05011c0f"}
-    @{Name = "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET"; Value = "origen-erp-guatemala.firebasestorage.app"}
-    @{Name = "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID"; Value = "893831571998"}
+    @{Name = "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN"; Value = "[Configurado en Vercel]"}
+    @{Name = "NEXT_PUBLIC_FIREBASE_APP_ID"; Value = "[Configurado en Vercel]"}
+    @{Name = "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET"; Value = "[Configurado en Vercel]"}
+    @{Name = "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID"; Value = "[Configurado en Vercel]"}
 )
 
 foreach ($secret in $firebaseSecrets) {

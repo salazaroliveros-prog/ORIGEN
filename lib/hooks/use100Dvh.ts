@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
  * Obtiene el valor de 1vh en píxeles considerando el height del viewport.
  * En SSR retorna 100 por convención.
  */
-const use100DvhValue = (): number => {
+const get100DvhValue = (): number => {
   if (typeof window === 'undefined') return 100;
   return window.innerHeight / 100;
 };
@@ -24,11 +24,11 @@ const use100DvhValue = (): number => {
  * Hook que retorna el valor de 1vh en píxeles, reactivo a cambios de tamaño.
  */
 export function use100Dvh(): number {
-  const [vh, setVh] = useState<number>(use100DvhValue());
+  const [vh, setVh] = useState<number>(get100DvhValue());
 
   useEffect(() => {
     const handleResize = () => {
-      setVh(use100DvhValue());
+      setVh(get100DvhValue());
     };
 
     window.addEventListener('resize', handleResize);

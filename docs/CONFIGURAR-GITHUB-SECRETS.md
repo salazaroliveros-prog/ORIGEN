@@ -24,32 +24,32 @@ For each variable, add:
 #### NEXT_PUBLIC_FIREBASE_PROJECT_ID
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_PROJECT_ID`
-- **Value:** `origen-erp-guatemala`
+- **Value:** _(tu project ID de Firebase)_
 
 #### NEXT_PUBLIC_FIREBASE_API_KEY
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_API_KEY`
-- **Value:** `AIzaSyDJ2pF5j_1jwuKFqYPoglDX9vFUw2g5YHI`
+- **Value:** _(configúralo en el panel de Vercel; no commitees el valor real)_
 
 #### NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
-- **Value:** `origen-erp-guatemala.firebaseapp.com`
+- **Value:** _(tu auth domain, p. ej. tu-proyecto.firebaseapp.com)_
 
 #### NEXT_PUBLIC_FIREBASE_APP_ID
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_APP_ID`
-- **Value:** `1:893831571998:web:4e38903eeb0dff05011c0f`
+- **Value:** _(tu app ID, p. ej. 1:XXXXXXXXXX:web:xxxxxxxxxxxx)_
 
 #### NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`
-- **Value:** `origen-erp-guatemala.firebasestorage.app`
+- **Value:** _(tu storage bucket, p. ej. tu-proyecto.firebasestorage.app)_
 
 #### NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`
-- **Value:** `893831571998`
+- **Value:** _(tu sender ID numérico de Firebase)_
 
 #### NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
 
