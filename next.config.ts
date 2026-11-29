@@ -4,8 +4,49 @@ import { dirname } from 'path';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+const isProduction = process.env.NODE_ENV === 'production';
+const e2eRunId = /^[a-f0-9]{16}$/.test(process.env.ORIGEN_E2E_RUN_ID ?? '')
+  ? process.env.ORIGEN_E2E_RUN_ID
+  : undefined;
+const isE2ERun = Boolean(e2eRunId);
+const e2eTsConfigPath = /^\.tsconfig\.e2e-[a-f0-9]{16}\.json$/.test(
+  process.env.ORIGEN_E2E_TSCONFIG_PATH ?? ''
+)
+  ? process.env.ORIGEN_E2E_TSCONFIG_PATH
+  : 'tsconfig.json';
+const scriptSrc = [
+  "'self'",
+  ...(isProduction ? [] : ["'unsafe-eval'", "'unsafe-inline'"]),
+  'https://www.googletagmanager.com',
+  'https://www.google-analytics.com',
+  'https://www.gstatic.com',
+  'https://www.google.com',
+  'https://apis.google.com',
+  'https://identitytoolkit.googleapis.com',
+  'https://securetoken.googleapis.com',
+].join(' ');
+const firebaseEmulatorConnectSrc =
+  process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === 'true'
+    ? [9099, 8080, 9199]
+        .map(
+          (port) =>
+            `http://${process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1'}:${port}`
+        )
+        .join(' ')
+    : '';
 
 const nextConfig: NextConfig = {
+  distDir: e2eRunId ? `.next-e2e-${e2eRunId}` : '.next',
+  typescript: {
+    tsconfigPath: e2eTsConfigPath,
+    // The E2E runner checks these types separately after Next generates them.
+    ignoreBuildErrors: isE2ERun,
+  },
+  eslint: {
+    // ESLint runs separately in CI; avoid a duplicate worker in the E2E build.
+    ignoreDuringBuilds: isE2ERun,
+  },
+
   // ============================================
   // SECURITY HEADERS
   // ============================================
@@ -39,16 +80,17 @@ const nextConfig: NextConfig = {
             value: 'strict-origin-when-cross-origin',
           },
 
-          // Content Security Policy (no unsafe-inline, no data:)
+          // Keep the production policy strict while allowing Next.js dev scripts.
           {
             key: 'Content-Security-Policy',
             value:
               "default-src 'self'; " +
-              "script-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://www.gstatic.com https://www.google.com https://apis.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; " +
+              `script-src ${scriptSrc}; ` +
               "style-src 'self' https://fonts.googleapis.com; " +
               "img-src 'self' https: blob:; " +
               "font-src 'self' https://fonts.gstatic.com; " +
-              "connect-src 'self' https://*.firebaseio.com https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google-analytics.com https://www.googletagmanager.com wss://*.firebaseio.com; " +
+              "connect-src 'self' https://*.firebaseio.com https://*.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.google-analytics.com https://www.googletagmanager.com wss://*.firebaseio.com " +
+              `${firebaseEmulatorConnectSrc}; ` +
               "frame-src 'self' https://www.google.com https://accounts.google.com; " +
               "object-src 'none'; " +
               "base-uri 'self'; " +
@@ -98,6 +140,7 @@ const nextConfig: NextConfig = {
   // OUTPUT & BUILD CONFIGURATION
   // ============================================
 
+  output: isE2ERun ? undefined : 'standalone',
   outputFileTracingRoot: __dirname,
 
   compress: true,
@@ -139,6 +182,7 @@ const nextConfig: NextConfig = {
 
   experimental: {
     optimizePackageImports: ['lodash', 'date-fns'],
+    ...(isE2ERun ? { cpus: 1 } : {}),
   },
 };
 

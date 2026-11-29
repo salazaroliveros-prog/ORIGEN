@@ -97,8 +97,6 @@ export const metadata: Metadata = {
     ],
   },
 
-  // Mobile optimization
-  viewport: 'width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -153,9 +151,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* DNS Prefetch for external APIs */}
         <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
         <link rel="dns-prefetch" href="https://www.google-analytics.com" />
-
-        {/* Preload critical resources */}
-        <link rel="preload" as="style" href="/fonts/inter.css" />
       </head>
 
       <body className="bg-gray-50 dark:bg-gray-900">

@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
  * ORIGEN ERP — E2E contra una instancia aislada de la aplicación y Firebase.
  *
  * El runner scripts/run-e2e.mjs genera un puerto y un identificador por corrida.
- * La app usa un distDir independiente y Playwright nunca reutiliza servidores.
+ * La configuración funcional excluye e2e/visual, que tiene su propio runner.
  */
 
 function loadEnvFile(filePath: string): void {
@@ -48,6 +48,7 @@ const reportDirectory = `test-results/${runId}`;
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/visual/**',
   globalSetup: './e2e/global-setup.ts',
   timeout: 60_000,
   expect: { timeout: 15_000 },
@@ -63,9 +64,9 @@ export default defineConfig({
     ['json', { outputFile: `${reportDirectory}/playwright-report.json` }],
   ],
   webServer: {
-    command: `npm run dev:emulated -- --port ${serverPort} --hostname 127.0.0.1`,
-    url: new URL('/api/firebase-config.js', baseURL).toString(),
-    timeout: 180_000,
+    command: `node node_modules/next/dist/bin/next dev --port ${serverPort} --hostname 127.0.0.1`,
+    url: new URL('/', baseURL).toString(),
+    timeout: 300_000,
     reuseExistingServer: false,
     stdout: 'pipe',
     stderr: 'pipe',

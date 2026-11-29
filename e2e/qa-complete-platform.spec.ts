@@ -11,7 +11,7 @@ test.setTimeout(300_000);
  */
 
 async function openTab(page: Page, name: RegExp | string) {
-  await page.getByRole('button', { name }).first().click();
+  await page.getByRole('tab', { name }).first().click();
   await page.waitForTimeout(1500);
 }
 

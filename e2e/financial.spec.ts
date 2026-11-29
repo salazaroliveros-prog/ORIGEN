@@ -9,7 +9,7 @@ import { ensureAuthenticated } from './testCredentials';
  * formulario de registro de gasto.
  *
  * El app es una SPA en '/'. No existe URL '/financial'.
- * Selectores confirmados en system-crud.spec.ts.
+ * Selectores basados en los campos accesibles de `components/ExpensesManager.tsx`.
  *
  * Los módulos de gasto exigen un proyecto activo: sin proyectos, la pantalla
  * muestra el estado vacío "Sin proyectos disponibles" y no renderiza el botón
@@ -42,7 +42,7 @@ test.describe.serial('Sección Gastos & Facturas', () => {
     await ensureAuthenticated(page);
 
     // Navegar a la sección de gastos
-    await page.getByRole('button', { name: 'Gastos & Facturas' }).first().click();
+    await page.getByRole('tab', { name: 'Gastos & Facturas' }).first().click();
     await page.waitForTimeout(2000);
   });
 
@@ -62,7 +62,7 @@ test.describe.serial('Sección Gastos & Facturas', () => {
     await page.getByRole('button', { name: 'Registrar Gasto / Factura' }).first().click();
     await page.waitForTimeout(1000);
 
-    // Campos confirmados en ExpensesManager.tsx
+    // Campos accesibles del formulario actual de gastos.
     await expect(page.getByLabel('Descripción del Insumo / Gasto')).toBeVisible({
       timeout: 10_000,
     });

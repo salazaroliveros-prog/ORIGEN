@@ -4,11 +4,11 @@ import { ensureAuthenticated } from './testCredentials';
 /**
  * navigation.spec.ts — Navegación real entre secciones del ERP ORIGEN
  *
- * Verifica que los botones de navegación de la barra lateral están presentes
+ * Verifica que los tabs de navegación de la barra lateral están presentes
  * y que al hacer clic en ellos se carga contenido significativo.
  *
- * Basado en los labels definidos en Navbar.tsx (tabs[]) y confirmados en
- * system-crud.spec.ts y qa-project-lifecycle.spec.ts.
+ * Basado en los tabs de `components/TabsGrouped.tsx` y las definiciones
+ * centralizadas de `lib/constants/tabs.ts`.
  */
 
 test.describe('Navegación principal', () => {
@@ -16,20 +16,18 @@ test.describe('Navegación principal', () => {
     await ensureAuthenticated(page);
   });
 
-  test('todos los botones de navegación base están visibles en la barra lateral', async ({
-    page,
-  }) => {
+  test('todos los tabs de navegación base están visibles en la barra lateral', async ({ page }) => {
     // Estas son las secciones que siempre están disponibles (sin permisos condicionales)
-    await expect(page.getByRole('button', { name: 'Tablero' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Proyectos & Firmas' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Presupuestos APU' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Cotizaciones' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Gastos & Facturas' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Maquinaria' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Tablero' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Proyectos & Firmas' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Presupuestos APU' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Cotizaciones' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Gastos & Facturas' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Maquinaria' }).first()).toBeVisible();
   });
 
   test('navegar a Inventario & Compras muestra sus secciones', async ({ page }) => {
-    const inventoryLink = page.getByRole('button', { name: 'Inventario & Compras' }).first();
+    const inventoryLink = page.getByRole('tab', { name: 'Inventario & Compras' }).first();
     await expect(inventoryLink).toBeVisible({ timeout: 20_000 });
     await inventoryLink.click();
 
@@ -45,7 +43,7 @@ test.describe('Navegación principal', () => {
   test('navegar a Proyectos & Firmas muestra la lista de proyectos o estado vacío', async ({
     page,
   }) => {
-    await page.getByRole('button', { name: 'Proyectos & Firmas' }).first().click();
+    await page.getByRole('tab', { name: 'Proyectos & Firmas' }).first().click();
     await page.waitForTimeout(2000);
 
     // Debe aparecer el botón de crear proyecto o estado sin proyectos
@@ -56,7 +54,7 @@ test.describe('Navegación principal', () => {
   });
 
   test('navegar a Gastos & Facturas muestra la sección de gastos', async ({ page }) => {
-    await page.getByRole('button', { name: 'Gastos & Facturas' }).first().click();
+    await page.getByRole('tab', { name: 'Gastos & Facturas' }).first().click();
     await page.waitForTimeout(2000);
 
     // Debe aparecer el botón para registrar un nuevo gasto o estado sin proyectos
@@ -71,7 +69,7 @@ test.describe('Navegación principal', () => {
   });
 
   test('navegar a Cotizaciones muestra la sección de cotizaciones', async ({ page }) => {
-    await page.getByRole('button', { name: 'Cotizaciones' }).first().click();
+    await page.getByRole('tab', { name: 'Cotizaciones' }).first().click();
     await page.waitForTimeout(2000);
 
     // Debe aparecer el botón para crear una cotización
@@ -80,7 +78,7 @@ test.describe('Navegación principal', () => {
   });
 
   test('navegar a Presupuestos APU carga la vista de presupuestos', async ({ page }) => {
-    await page.getByRole('button', { name: 'Presupuestos APU' }).first().click();
+    await page.getByRole('tab', { name: 'Presupuestos APU' }).first().click();
     await page.waitForTimeout(2000);
 
     // La vista APU muestra botón de renglón manual si hay proyectos,

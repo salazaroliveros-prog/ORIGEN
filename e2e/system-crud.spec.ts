@@ -35,8 +35,7 @@ test.describe('CRUD completo de módulos ERP', () => {
     await test.step('proyectos: CREATE', async () => {
       // Navegar a Proyectos
       await page
-        .locator('a, button, span')
-        .filter({ hasText: 'Proyectos & Firmas' })
+        .getByRole('tab', { name: 'Proyectos & Firmas' })
         .first()
         .click({ timeout: 10_000 });
       await page.waitForTimeout(2000);
@@ -96,8 +95,7 @@ test.describe('CRUD completo de módulos ERP', () => {
 
     await test.step('APU: CREATE', async () => {
       await page
-        .locator('a, button, span')
-        .filter({ hasText: 'Presupuestos|APU' })
+        .getByRole('tab', { name: /Presupuestos APU/ })
         .first()
         .click({ timeout: 10_000 });
       await page.waitForTimeout(1500);
@@ -121,8 +119,7 @@ test.describe('CRUD completo de módulos ERP', () => {
 
     await test.step('gastos: CREATE & READ', async () => {
       await page
-        .locator('a, button, span')
-        .filter({ hasText: 'Gastos|Facturas' })
+        .getByRole('tab', { name: /Gastos & Facturas/ })
         .first()
         .click({ timeout: 10_000 });
       await page.waitForTimeout(1500);
@@ -148,8 +145,7 @@ test.describe('CRUD completo de módulos ERP', () => {
 
     await test.step('personal: CREATE & READ', async () => {
       await page
-        .locator('a, button, span')
-        .filter({ hasText: 'Personal|IGSS' })
+        .getByRole('tab', { name: /Personal & IGSS/ })
         .first()
         .click({ timeout: 10_000 });
       await page.waitForTimeout(1500);
@@ -179,11 +175,7 @@ test.describe('CRUD completo de módulos ERP', () => {
     });
 
     await test.step('cotizaciones: CREATE & UPDATE', async () => {
-      await page
-        .locator('a, button, span')
-        .filter({ hasText: 'Cotizaciones|Quotes' })
-        .first()
-        .click({ timeout: 10_000 });
+      await page.getByRole('tab', { name: 'Cotizaciones' }).first().click({ timeout: 10_000 });
       await page.waitForTimeout(1500);
 
       const newBtn = page.getByRole('button', { name: /Nueva|Rápida/ }).first();
@@ -205,11 +197,7 @@ test.describe('CRUD completo de módulos ERP', () => {
     });
 
     await test.step('maquinaria: CREATE & UPDATE', async () => {
-      await page
-        .locator('a, button, span')
-        .filter({ hasText: 'Maquinaria|Equipment' })
-        .first()
-        .click({ timeout: 10_000 });
+      await page.getByRole('tab', { name: 'Maquinaria' }).first().click({ timeout: 10_000 });
       await page.waitForTimeout(1500);
 
       const newBtn = page.getByRole('button', { name: /Registrar|Nueva/ }).first();

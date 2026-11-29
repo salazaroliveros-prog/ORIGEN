@@ -63,8 +63,23 @@ npm run test:e2e
 
 - `npm test`: pruebas unitarias y de integración no dependientes de emuladores.
 - `npm run test:firebase`: reglas de Firestore y operaciones contra emuladores de Firebase.
-- `npm run test:e2e`: flujos de navegador con una instancia aislada de la aplicación y Firebase Emulator.
+- `npm run test:e2e`: ejecuta los flujos de navegador en un servidor de desarrollo aislado contra Firebase Emulator. La compilación de producción y el type-check se validan por separado.
 - `npm run build`: compilación de producción; no realiza por sí sola una validación del despliegue.
+
+Para preparar E2E local en Linux, instala primero las bibliotecas del sistema y luego Chromium:
+
+```bash
+npx playwright install-deps chromium
+npm run e2e:install-browser
+npm run test:e2e -- --project=chromium
+```
+
+La instalación de dependencias del sistema requiere permisos del sistema operativo. Como alternativa, ejecuta las pruebas en el contenedor Playwright, que incluye Chromium y sus bibliotecas:
+
+```bash
+docker compose build playwright
+docker compose run --no-deps --rm playwright npm run test:e2e -- --project=chromium
+```
 
 Validaciones PWA:
 

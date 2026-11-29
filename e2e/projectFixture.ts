@@ -17,8 +17,7 @@ export interface TestProject {
 /**
  * Crea un proyecto desde la interfaz y espera a que aparezca en la lista.
  *
- * Usa los mismos selectores que `system-crud.spec.ts` (que es la referencia
- * de los nombres reales de los campos del formulario).
+ * Usa los nombres accesibles del formulario de proyectos actual.
  */
 export async function createTestProject(page: Page, project: TestProject): Promise<void> {
   // `ProjectFormSchema` limita el código a 20 caracteres y exige el patrón
@@ -30,7 +29,7 @@ export async function createTestProject(page: Page, project: TestProject): Promi
     );
   }
 
-  await page.getByRole('button', { name: 'Proyectos & Firmas' }).first().click();
+  await page.getByRole('tab', { name: 'Proyectos & Firmas' }).first().click();
   await page.getByRole('button', { name: 'Nuevo Proyecto' }).first().click();
 
   const dialog = page.getByRole('dialog', { name: 'Nuevo Proyecto' });

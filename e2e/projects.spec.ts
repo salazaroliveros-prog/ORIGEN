@@ -7,14 +7,14 @@ import { ensureAuthenticated } from './testCredentials';
  * Prueba la sección 'Proyectos & Firmas': lista, creación, edición y cierre de diálogos.
  * No se hardcodean conteos de filas. Se prueba contra el estado real de la base de datos.
  *
- * Selectores confirmados en system-crud.spec.ts y qa-project-lifecycle.spec.ts.
+ * Selectores basados en la vista actual de proyectos y sus formularios accesibles.
  */
 
 test.describe('Sección Proyectos & Firmas', () => {
   test.beforeEach(async ({ page }) => {
     await ensureAuthenticated(page);
     // Navegar a la sección de proyectos
-    await page.getByRole('button', { name: 'Proyectos & Firmas' }).first().click();
+    await page.getByRole('tab', { name: 'Proyectos & Firmas' }).first().click();
     await page.waitForTimeout(1500);
   });
 
@@ -58,7 +58,7 @@ test.describe('Sección Proyectos & Firmas', () => {
     const dialog = page.getByRole('dialog', { name: 'Nuevo Proyecto' });
     await expect(dialog).toBeVisible({ timeout: 10_000 });
 
-    // Campos confirmados en system-crud.spec.ts
+    // Campos accesibles del formulario actual de proyectos.
     await expect(dialog.getByLabel('Código del Proyecto')).toBeVisible();
     await expect(dialog.getByLabel('Nombre del Proyecto')).toBeVisible();
     await expect(dialog.getByLabel('Nombre del cliente')).toBeVisible();

@@ -2,16 +2,14 @@
  * ORIGEN ERP - UI/UX Component Testing (E2E - Playwright)
  * Cubre los gaps de UI-001 a UI-025 no cubiertos por los spec existentes.
  *
- * Selectores basados en los componentes reales: Navbar.tsx, PageHeader.tsx,
- * components/auth/AuthContainer.tsx, components/auth/RegisterForm.tsx,
- * components/ui/Button.tsx, components/ui/Input.tsx, components/ui/Card.tsx,
- * components/ui/Modal.tsx
+ * Selectores basados en los componentes activos de navegación, autenticación
+ * y UI reutilizable.
  */
 
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, ensureAuthenticated } from './testCredentials';
 
-/** Los botones de la barra lateral (Navbar.tsx). */
+/** Los tabs de la barra lateral (TabsGrouped.tsx). */
 const PROYECTOS_TAB = /Proyectos & Firmas/;
 const GASTOS_TAB = /Gastos & Facturas/;
 const PERSONAL_TAB = /Personal & IGSS/;
@@ -31,7 +29,7 @@ const PERSONAL_TAB = /Personal & IGSS/;
 const RUN_ID = Date.now().toString().slice(-6);
 
 async function openTab(page: Page, name: string | RegExp) {
-  await page.getByRole('button', { name }).first().click();
+  await page.getByRole('tab', { name }).first().click();
   await page.waitForTimeout(1500);
 }
 
@@ -335,7 +333,7 @@ test.describe('UI/UX - Botones de navegación y acciones (UI-001 a UI-025)', () 
       await page.getByRole('textbox', { name: 'Contraseña' }).fill(ADMIN_PASSWORD);
       await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
       await page.waitForTimeout(4000);
-      await expect(page.getByRole('button', { name: 'Tablero' })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('tab', { name: 'Tablero' })).toBeVisible({ timeout: 30_000 });
     }
   });
 
@@ -381,7 +379,7 @@ test.describe('UI/UX - Botones de navegación y acciones (UI-001 a UI-025)', () 
     // Al cerrar sesión la app redirige a /login y debe mostrar el formulario
     // de acceso.
     await expect(page.getByLabel('Correo electrónico')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Tablero' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Tablero' })).toHaveCount(0);
   });
 
   // ============================================================

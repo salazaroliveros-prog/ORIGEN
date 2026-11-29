@@ -1,5 +1,5 @@
 // ✅ FIRESTORE SECURITY RULES - ORIGEN ERP GUATEMALA
-// Implementa: Autenticación, Autorización, Rate Limiting, Validación
+// Implementa: Autenticación, Autorización y Validación
 // Todas las colecciones usan nombres en inglés (coherentes con lib/firebaseService.ts)
 
 rules_version = '2';
@@ -19,46 +19,656 @@ service cloud.firestore {
     // ✅ Funcion: Validar que el usuario pertenece a una empresa (miembro)
     function isCompanyMember(companyId) {
       return request.auth != null
-        && firestore.exists(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid));
     }
 
-    // ✅ Funcion: Rate limiting (10 writes/min por usuario)
-    function userWritesInLastMinute() {
-      return firestore.query(query(
-        collection('_audit_logs'),
-        where('userId', '==', request.auth.uid),
-        where('timestamp', '>', now - duration.value(60, 's'))
-      )).size() < 10;
+    function canReadCompanyDocument() {
+      return isAuthenticated()
+        && (resource == null || isCompanyMember(resource.data.companyId));
+    }
+
+    function hasCompanyRole(companyId, allowedRoles) {
+      return isCompanyMember(companyId)
+        && get(/databases/$(database)/documents/companies/$(companyId)/members/$(request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isProjectInCompany(projectId, companyId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.companyId == companyId;
+    }
+
+    function hasValidInventoryReferences(companyId, warehouseId, itemId, projectId) {
+      let warehousePath = /databases/$(database)/documents/warehouses/$(warehouseId);
+      let itemPath = /databases/$(database)/documents/inventoryItems/$(itemId);
+      let warehouse = get(warehousePath).data;
+      let item = get(itemPath).data;
+      return exists(warehousePath)
+        && exists(itemPath)
+        && warehouse.companyId == companyId
+        && warehouse.active == true
+        && item.companyId == companyId
+        && item.active == true
+        && (projectId == null || isProjectInCompany(projectId, companyId))
+        && (warehouse.type != 'project' || warehouse.projectId == projectId);
+    }
+
+    function hasValidMachineryUse(machineryId, logId, log) {
+      let machineryPath = /databases/$(database)/documents/machinery/$(machineryId);
+      let expenseId = 'machine-' + logId;
+      let expensePath = /databases/$(database)/documents/expenses/$(expenseId);
+      return existsAfter(machineryPath)
+        && getAfter(machineryPath).data.companyId == log.companyId
+        && getAfter(machineryPath).data.lastMachineryLogId == logId
+        && getAfter(machineryPath).data.currentProjectId == log.projectId
+        && existsAfter(expensePath)
+        && getAfter(expensePath).data.companyId == log.companyId
+        && getAfter(expensePath).data.projectId == log.projectId
+        && getAfter(expensePath).data.machineryLogId == logId
+        && getAfter(expensePath).data.amount == log.costGTQ;
+    }
+
+    function isValidMachineryExpense(expenseId) {
+      let expense = request.resource.data;
+      let logPath = /databases/$(database)/documents/machineryLogs/$(expense.machineryLogId);
+      return expense.id == expenseId
+        && expenseId == 'machine-' + expense.machineryLogId
+        && existsAfter(logPath)
+        && getAfter(logPath).data.companyId == expense.companyId
+        && getAfter(logPath).data.projectId == expense.projectId
+        && getAfter(logPath).data.expenseId == expenseId
+        && getAfter(logPath).data.costGTQ == expense.amount
+        && getAfter(logPath).data.createdBy == expense.authorId;
+    }
+
+    function hasPurchaseLineReference(orderId, companyId, lines, lineIndex, createdBy) {
+      let line = lines[lineIndex];
+      let itemPath = /databases/$(database)/documents/inventoryItems/$(line.itemId);
+      let lineIndexText = lineIndex == 0 ? '0' : '1';
+      let lineReferenceId = 'pol_' + orderId + '_' + lineIndexText;
+      let lineReferencePath = /databases/$(database)/documents/purchaseOrderLineRefs/$(lineReferenceId);
+      return line.itemId is string
+        && exists(itemPath)
+        && get(itemPath).data.companyId == companyId
+        && line.quantity is number
+        && line.quantity > 0
+        && line.receivedQuantity == 0
+        && line.unitPriceGTQ is number
+        && line.unitPriceGTQ >= 0
+        && existsAfter(lineReferencePath)
+        && getAfter(lineReferencePath).data.companyId == companyId
+        && getAfter(lineReferencePath).data.orderId == orderId
+        && getAfter(lineReferencePath).data.lineIndex == lineIndex
+        && getAfter(lineReferencePath).data.itemId == line.itemId
+        && getAfter(lineReferencePath).data.createdBy == createdBy;
+    }
+
+    function isValidPurchaseOrder(orderId) {
+      let order = request.resource.data;
+      let lines = order.lines;
+      let firstLineValid = hasPurchaseLineReference(
+        orderId,
+        order.companyId,
+        lines,
+        0,
+        request.auth.uid
+      );
+      let subtotal = lines[0].quantity * lines[0].unitPriceGTQ
+        + (lines.size() == 2 ? lines[1].quantity * lines[1].unitPriceGTQ : 0);
+      return order.id == orderId
+        && order.requestedBy == request.auth.uid
+        && order.status == 'draft'
+        && order.currency == 'GTQ'
+        && lines is list
+        && lines.size() >= 1
+        && lines.size() <= 2
+        && firstLineValid
+        && (
+          lines.size() == 1
+          || hasPurchaseLineReference(orderId, order.companyId, lines, 1, request.auth.uid)
+        )
+        && isProjectInCompany(order.projectId, order.companyId)
+        && exists(/databases/$(database)/documents/suppliers/$(order.supplierId))
+        && get(/databases/$(database)/documents/suppliers/$(order.supplierId)).data.companyId
+          == order.companyId
+        && order.subtotalGTQ == subtotal
+        && order.discountGTQ is number
+        && order.discountGTQ >= 0
+        && order.discountGTQ <= subtotal
+        && order.taxPercent is number
+        && order.taxPercent >= 0
+        && order.taxPercent <= 100
+        && order.taxGTQ == (subtotal - order.discountGTQ) * order.taxPercent / 100
+        && order.totalGTQ == subtotal - order.discountGTQ + order.taxGTQ;
+    }
+
+    function isValidPurchaseOrderLineReference(lineReferenceId) {
+      let lineReference = request.resource.data;
+      let orderPath = /databases/$(database)/documents/purchaseOrders/$(lineReference.orderId);
+      return lineReference.id == lineReferenceId
+        && lineReference.lineIndex is int
+        && lineReference.lineIndex >= 0
+        && lineReference.lineIndex <= 1
+        && existsAfter(orderPath)
+        && getAfter(orderPath).data.companyId == lineReference.companyId
+        && lineReference.itemId
+          == getAfter(orderPath).data.lines[lineReference.lineIndex].itemId
+        && isProjectInCompany(
+          getAfter(orderPath).data.projectId,
+          lineReference.companyId
+        );
+    }
+
+    function isValidPurchaseReceiptOrderUpdate(orderId) {
+      let movementId = request.resource.data.lastReceiptMovementId;
+      let movementPath = /databases/$(database)/documents/stockMovements/$(movementId);
+      let movement = getAfter(movementPath).data;
+      let oldLines = resource.data.lines;
+      let newLines = request.resource.data.lines;
+      let lineIndex = movement.lineIndex;
+      return resource.data.status in ['approved', 'partially_received']
+        && request.resource.data.companyId == resource.data.companyId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['lines', 'status', 'updatedAt', 'lastReceiptMovementId'])
+        && movementId is string
+        && !exists(movementPath)
+        && existsAfter(movementPath)
+        && movement.id == movementId
+        && movement.kind == 'purchase_receipt'
+        && movement.referenceId == orderId
+        && movement.companyId == resource.data.companyId
+        && lineIndex is int
+        && lineIndex >= 0
+        && lineIndex < oldLines.size()
+        && newLines.size() == oldLines.size()
+        && newLines[lineIndex].itemId == oldLines[lineIndex].itemId
+        && newLines[lineIndex].quantity == oldLines[lineIndex].quantity
+        && newLines[lineIndex].receivedQuantity
+          == oldLines[lineIndex].receivedQuantity + movement.quantity
+        && newLines[lineIndex].receivedQuantity <= oldLines[lineIndex].quantity
+        && newLines[lineIndex].diff(oldLines[lineIndex]).affectedKeys()
+          .hasOnly(['receivedQuantity'])
+        && (
+          (
+            oldLines.size() == 1
+            && request.resource.data.status
+              == (newLines[0].receivedQuantity == newLines[0].quantity
+                ? 'received'
+                : 'partially_received')
+          )
+          || (
+            oldLines.size() == 2
+            && (
+              (
+                lineIndex == 0
+                && newLines[1] == oldLines[1]
+              )
+              || (
+                lineIndex == 1
+                && newLines[0] == oldLines[0]
+              )
+            )
+            && request.resource.data.status
+              == (
+                newLines[0].receivedQuantity == newLines[0].quantity
+                  && newLines[1].receivedQuantity == newLines[1].quantity
+                  ? 'received'
+                  : 'partially_received'
+              )
+          )
+        );
+    }
+
+    function isValidSubcontract(contractId) {
+      let contract = request.resource.data;
+      let supplierPath = /databases/$(database)/documents/suppliers/$(contract.supplierId);
+      return contract.id == contractId
+        && contract.createdBy == request.auth.uid
+        && contract.startDate is string
+        && contract.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && contract.endDate is string
+        && contract.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && contract.endDate >= contract.startDate
+        && contract.amountGTQ is number
+        && contract.amountGTQ > 0
+        && contract.paidGTQ == 0
+        && contract.status in ['draft', 'active']
+        && isProjectInCompany(contract.projectId, contract.companyId)
+        && exists(supplierPath)
+        && get(supplierPath).data.companyId == contract.companyId;
+    }
+
+    function isValidSubcontractPaymentExpense(expenseId) {
+      let expense = request.resource.data;
+      let paymentPath = /databases/$(database)/documents/subcontractPayments/$(expense.subcontractPaymentId);
+      return expense.id == expenseId
+        && expenseId == expense.subcontractPaymentId
+        && existsAfter(paymentPath)
+        && getAfter(paymentPath).data.companyId == expense.companyId
+        && getAfter(paymentPath).data.projectId == expense.projectId
+        && getAfter(paymentPath).data.amountGTQ == expense.amount
+        && getAfter(paymentPath).data.reference == expense.paymentReference
+        && getAfter(paymentPath).data.createdBy == expense.authorId;
+    }
+
+    function isValidSubcontractPayment(paymentId) {
+      let payment = request.resource.data;
+      let contractPath = /databases/$(database)/documents/subcontracts/$(payment.contractId);
+      let contract = get(contractPath).data;
+      let updatedContract = getAfter(contractPath).data;
+      let expensePath = /databases/$(database)/documents/expenses/$(paymentId);
+      return payment.id == paymentId
+        && payment.createdBy == request.auth.uid
+        && payment.amountGTQ is number
+        && payment.amountGTQ > 0
+        && (payment.amountGTQ * 100) % 1 == 0
+        && payment.paymentDate is string
+        && payment.paymentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && payment.reference is string
+        && payment.reference.size() > 0
+        && exists(contractPath)
+        && contract.companyId == payment.companyId
+        && contract.projectId == payment.projectId
+        && contract.supplierId == payment.supplierId
+        && updatedContract.lastPaymentId == paymentId
+        && updatedContract.paidGTQ == contract.paidGTQ + payment.amountGTQ
+        && updatedContract.paidGTQ <= contract.amountGTQ
+        && existsAfter(expensePath)
+        && getAfter(expensePath).data.subcontractPaymentId == paymentId
+        && getAfter(expensePath).data.companyId == payment.companyId
+        && getAfter(expensePath).data.projectId == payment.projectId
+        && getAfter(expensePath).data.amount == payment.amountGTQ
+        && getAfter(expensePath).data.paymentReference == payment.reference;
+    }
+
+    function isValidSubcontractPaymentUpdate(contractId) {
+      let paymentId = request.resource.data.lastPaymentId;
+      let paymentPath = /databases/$(database)/documents/subcontractPayments/$(paymentId);
+      let payment = getAfter(paymentPath).data;
+      return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['paidGTQ', 'lastPaymentId', 'updatedAt'])
+        && paymentId is string
+        && !exists(paymentPath)
+        && existsAfter(paymentPath)
+        && payment.id == paymentId
+        && payment.contractId == contractId
+        && payment.companyId == resource.data.companyId
+        && request.resource.data.paidGTQ == resource.data.paidGTQ + payment.amountGTQ
+        && request.resource.data.paidGTQ <= resource.data.amountGTQ;
+    }
+
+    function hasStockBalanceAfter(balanceId, movementId, companyId, warehouseId, itemId) {
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(balanceId);
+      return existsAfter(balancePath)
+        && getAfter(balancePath).data.companyId == companyId
+        && getAfter(balancePath).data.warehouseId == warehouseId
+        && getAfter(balancePath).data.itemId == itemId
+        && getAfter(balancePath).data.lastMovementId == movementId
+        && getAfter(balancePath).data.quantity is number
+        && getAfter(balancePath).data.quantity >= 0;
+    }
+
+    function hasStockMovementAfter(balanceId, movementId, companyId, warehouseId, itemId) {
+      let movementPath = /databases/$(database)/documents/stockMovements/$(movementId);
+      return existsAfter(movementPath)
+        && getAfter(movementPath).data.balanceId == balanceId
+        && getAfter(movementPath).data.companyId == companyId
+        && getAfter(movementPath).data.warehouseId == warehouseId
+        && getAfter(movementPath).data.itemId == itemId;
+    }
+
+    function isOpeningMovement(movementId) {
+      let movement = request.resource.data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(movement.balanceId);
+      return movement.kind == 'opening'
+        && movement.quantity is number
+        && movement.quantity > 0
+        && movement.unitCostGTQ is number
+        && movement.unitCostGTQ >= 0
+        && hasValidInventoryReferences(
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId,
+          movement.get('projectId', null)
+        )
+        && !exists(balancePath)
+        && hasStockBalanceAfter(
+          movement.balanceId,
+          movementId,
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId
+        )
+        && getAfter(balancePath).data.quantity == movement.quantity
+        && getAfter(balancePath).data.averageUnitCostGTQ == movement.unitCostGTQ;
+    }
+
+    function isBalanceAdjustment(movementId) {
+      let movement = request.resource.data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(movement.balanceId);
+      return movement.kind in ['adjustment_in', 'adjustment_out', 'project_issue']
+        && movement.quantity is number
+        && movement.quantity > 0
+        && movement.unitCostGTQ is number
+        && movement.unitCostGTQ >= 0
+        && hasValidInventoryReferences(
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId,
+          movement.get('projectId', null)
+        )
+        && exists(balancePath)
+        && isValidBalanceAdjustment(movementId);
+    }
+
+    function isValidBalanceAdjustment(movementId) {
+      let movement = request.resource.data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(movement.balanceId);
+      let oldBalance = get(balancePath).data;
+      let newBalance = getAfter(balancePath).data;
+      return hasStockBalanceAfter(
+          movement.balanceId,
+          movementId,
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId
+        )
+        && (
+          (
+            movement.kind == 'adjustment_in'
+            && newBalance.quantity == oldBalance.quantity + movement.quantity
+            && newBalance.averageUnitCostGTQ
+              == ((oldBalance.quantity * oldBalance.averageUnitCostGTQ)
+                + (movement.quantity * movement.unitCostGTQ)) / newBalance.quantity
+          )
+          || (
+            movement.kind in ['adjustment_out', 'project_issue']
+            && oldBalance.quantity >= movement.quantity
+            && newBalance.quantity == oldBalance.quantity - movement.quantity
+            && newBalance.averageUnitCostGTQ == oldBalance.averageUnitCostGTQ
+          )
+        );
+    }
+
+    function isValidExistingReceiptBalance(movementId) {
+      let movement = request.resource.data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(movement.balanceId);
+      let oldBalance = get(balancePath).data;
+      let newBalance = getAfter(balancePath).data;
+      return exists(balancePath)
+        && newBalance.quantity == oldBalance.quantity + movement.quantity
+        && newBalance.averageUnitCostGTQ
+          == ((oldBalance.quantity * oldBalance.averageUnitCostGTQ)
+            + (movement.quantity * movement.unitCostGTQ)) / newBalance.quantity;
+    }
+
+    function isValidReceiptBalance(movementId) {
+      let movement = request.resource.data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(movement.balanceId);
+      return hasStockBalanceAfter(
+          movement.balanceId,
+          movementId,
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId
+        )
+        && (
+          (
+            !exists(balancePath)
+            && getAfter(balancePath).data.quantity == movement.quantity
+            && getAfter(balancePath).data.averageUnitCostGTQ == movement.unitCostGTQ
+          )
+          || isValidExistingReceiptBalance(movementId)
+        );
+    }
+
+    function isValidPurchaseReceipt(movementId) {
+      let movement = request.resource.data;
+      let orderPath = /databases/$(database)/documents/purchaseOrders/$(movement.referenceId);
+      let previousOrder = get(orderPath).data;
+      let updatedOrder = getAfter(orderPath).data;
+      let line = previousOrder.lines[movement.lineIndex];
+      let updatedLine = updatedOrder.lines[movement.lineIndex];
+      return movement.kind == 'purchase_receipt'
+        && movement.lineIndex is int
+        && movement.lineIndex >= 0
+        && movement.lineIndex <= 1
+        && movement.quantity is number
+        && movement.quantity > 0
+        && movement.unitCostGTQ is number
+        && movement.unitCostGTQ >= 0
+        && exists(orderPath)
+        && previousOrder.companyId == movement.companyId
+        && previousOrder.status in ['approved', 'partially_received']
+        && line.itemId == movement.itemId
+        && line.quantity >= line.receivedQuantity + movement.quantity
+        && line.unitPriceGTQ == movement.unitCostGTQ
+        && hasValidInventoryReferences(
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId,
+          movement.get('projectId', null)
+        )
+        && updatedOrder.lastReceiptMovementId == movementId
+        && updatedOrder.lines.size() == previousOrder.lines.size()
+        && updatedLine.receivedQuantity == line.receivedQuantity + movement.quantity
+        && isValidReceiptBalance(movementId);
+    }
+
+    function isValidExistingTransferBalance(movementId) {
+      let movement = request.resource.data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(movement.balanceId);
+      let oldBalance = get(balancePath).data;
+      let newBalance = getAfter(balancePath).data;
+      return exists(balancePath)
+        && (
+          (
+            movement.kind == 'transfer_out'
+            && oldBalance.quantity >= movement.quantity
+            && newBalance.quantity == oldBalance.quantity - movement.quantity
+            && newBalance.averageUnitCostGTQ
+              == (newBalance.quantity == 0 ? 0 : oldBalance.averageUnitCostGTQ)
+            && movement.unitCostGTQ == oldBalance.averageUnitCostGTQ
+          )
+          || (
+            movement.kind == 'transfer_in'
+            && newBalance.quantity == oldBalance.quantity + movement.quantity
+            && newBalance.averageUnitCostGTQ
+              == ((oldBalance.quantity * oldBalance.averageUnitCostGTQ)
+                + (movement.quantity * movement.unitCostGTQ)) / newBalance.quantity
+          )
+        );
+    }
+
+    function isValidTransferBalance(movementId) {
+      let movement = request.resource.data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(movement.balanceId);
+      return hasStockBalanceAfter(
+          movement.balanceId,
+          movementId,
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId
+        )
+        && (
+          (
+            movement.kind == 'transfer_in'
+            && !exists(balancePath)
+            && getAfter(balancePath).data.quantity == movement.quantity
+            && getAfter(balancePath).data.averageUnitCostGTQ == movement.unitCostGTQ
+          )
+          || isValidExistingTransferBalance(movementId)
+        );
+    }
+
+    function isValidTransferMovement(movementId) {
+      let movement = request.resource.data;
+      let isOutgoing = movement.kind == 'transfer_out';
+      let pairId = isOutgoing
+        ? 'tr_' + movement.referenceId + '_in'
+        : 'tr_' + movement.referenceId + '_out';
+      let pairPath = /databases/$(database)/documents/stockMovements/$(pairId);
+      let pair = getAfter(pairPath).data;
+      return movement.kind in ['transfer_in', 'transfer_out']
+        && movement.referenceId is string
+        && movement.quantity is number
+        && movement.quantity > 0
+        && movement.unitCostGTQ is number
+        && movement.unitCostGTQ >= 0
+        && movementId == (isOutgoing
+          ? 'tr_' + movement.referenceId + '_out'
+          : 'tr_' + movement.referenceId + '_in')
+        && existsAfter(pairPath)
+        && !exists(pairPath)
+        && pair.kind == (isOutgoing ? 'transfer_in' : 'transfer_out')
+        && pair.referenceId == movement.referenceId
+        && pair.companyId == movement.companyId
+        && pair.itemId == movement.itemId
+        && pair.quantity == movement.quantity
+        && pair.unitCostGTQ == movement.unitCostGTQ
+        && pair.createdBy == movement.createdBy
+        && pair.warehouseId != movement.warehouseId
+        && pair.balanceId != movement.balanceId
+        && hasValidInventoryReferences(
+          movement.companyId,
+          movement.warehouseId,
+          movement.itemId,
+          movement.get('projectId', null)
+        )
+        && isValidTransferBalance(movementId);
+    }
+
+    function isValidReceiptBalanceDocument(balanceId, movementId) {
+      let movementPath = /databases/$(database)/documents/stockMovements/$(movementId);
+      let movement = getAfter(movementPath).data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(balanceId);
+      return movement.kind == 'purchase_receipt'
+        && movement.balanceId == balanceId
+        && (
+          (
+            !exists(balancePath)
+            && request.resource.data.quantity == movement.quantity
+            && request.resource.data.averageUnitCostGTQ == movement.unitCostGTQ
+          )
+          || (
+            exists(balancePath)
+            && request.resource.data.quantity == get(balancePath).data.quantity + movement.quantity
+            && request.resource.data.averageUnitCostGTQ
+              == ((get(balancePath).data.quantity * get(balancePath).data.averageUnitCostGTQ)
+                + (movement.quantity * movement.unitCostGTQ)) / request.resource.data.quantity
+          )
+        );
+    }
+
+    function isValidTransferBalanceDocument(balanceId, movementId) {
+      let movementPath = /databases/$(database)/documents/stockMovements/$(movementId);
+      let movement = getAfter(movementPath).data;
+      let balancePath = /databases/$(database)/documents/inventoryBalances/$(balanceId);
+      return movement.kind in ['transfer_in', 'transfer_out']
+        && movement.balanceId == balanceId
+        && (
+          (
+            movement.kind == 'transfer_in'
+            && !exists(balancePath)
+            && request.resource.data.quantity == movement.quantity
+            && request.resource.data.averageUnitCostGTQ == movement.unitCostGTQ
+          )
+          || (
+            movement.kind == 'transfer_in'
+            && exists(balancePath)
+            && request.resource.data.quantity == get(balancePath).data.quantity + movement.quantity
+            && request.resource.data.averageUnitCostGTQ
+              == ((get(balancePath).data.quantity * get(balancePath).data.averageUnitCostGTQ)
+                + (movement.quantity * movement.unitCostGTQ)) / request.resource.data.quantity
+          )
+          || (
+            movement.kind == 'transfer_out'
+            && exists(balancePath)
+            && get(balancePath).data.quantity >= movement.quantity
+            && request.resource.data.quantity == get(balancePath).data.quantity - movement.quantity
+            && request.resource.data.averageUnitCostGTQ
+              == (request.resource.data.quantity == 0 ? 0 : get(balancePath).data.averageUnitCostGTQ)
+          )
+        );
+    }
+
+    function isOpeningOrAdjustedBalance(balanceId) {
+      let movementId = request.resource.data.lastMovementId;
+      let movementPath = /databases/$(database)/documents/stockMovements/$(movementId);
+      return !exists(movementPath)
+        && hasStockMovementAfter(
+          balanceId,
+          movementId,
+          request.resource.data.companyId,
+          request.resource.data.warehouseId,
+          request.resource.data.itemId
+        )
+        && (
+          (
+            getAfter(movementPath).data.kind == 'opening'
+            && !exists(/databases/$(database)/documents/inventoryBalances/$(balanceId))
+            && request.resource.data.quantity == getAfter(movementPath).data.quantity
+            && request.resource.data.averageUnitCostGTQ == getAfter(movementPath).data.unitCostGTQ
+          )
+          || (
+            getAfter(movementPath).data.kind in ['adjustment_in', 'adjustment_out', 'project_issue']
+            && exists(/databases/$(database)/documents/inventoryBalances/$(balanceId))
+          )
+          || isValidReceiptBalanceDocument(balanceId, movementId)
+          || isValidTransferBalanceDocument(balanceId, movementId)
+        );
     }
 
     // ✅ Funcion: Validar estructura de proyecto
     function isValidProject() {
-      return request.resource.data.keys().hasAll(['name', 'userId', 'createdAt', 'companyId']) &&
+      return request.resource.data.keys().hasAll([
+               'name', 'companyId', 'ownerId', 'budgetTotal', 'spentTotal', 'progressPercent'
+             ]) &&
              request.resource.data.name is string &&
              request.resource.data.name.size() > 0 &&
              request.resource.data.name.size() < 200 &&
-             request.resource.data.userId == request.auth.uid &&
              request.resource.data.companyId is string &&
-             request.resource.data.companyId.size() > 0;
+             request.resource.data.companyId.size() > 0 &&
+             request.resource.data.ownerId == request.auth.uid &&
+             request.resource.data.budgetTotal is number &&
+             request.resource.data.budgetTotal >= 0 &&
+             request.resource.data.spentTotal is number &&
+             request.resource.data.spentTotal >= 0 &&
+             request.resource.data.progressPercent is number &&
+             request.resource.data.progressPercent >= 0 &&
+             request.resource.data.progressPercent <= 100;
     }
 
     // ========================================================================
     // PROYECTOS (colección: projects)
     // ========================================================================
     match /projects/{projectId} {
-      allow read: if isAuthenticated() && (isOwner(resource.data.ownerId) || isOwner(resource.data.createdBy) || isCompanyMember(resource.data.companyId));
-      allow create: if isAuthenticated() && isValidProject() && userWritesInLastMinute();
-      allow update: if isAuthenticated() && 
-                       (isOwner(resource.data.ownerId) || isOwner(resource.data.createdBy)) && 
-                       userWritesInLastMinute();
+      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if isAuthenticated()
+        && hasCompanyRole(request.resource.data.companyId, ['owner', 'project_manager'])
+        && isValidProject();
+      allow update: if isAuthenticated()
+        && hasCompanyRole(resource.data.companyId, ['owner', 'project_manager'])
+        && resource.data.ownerId == request.resource.data.ownerId
+        && resource.data.companyId == request.resource.data.companyId
+        && request.resource.data.budgetTotal >= 0
+        && request.resource.data.spentTotal >= 0
+        && request.resource.data.progressPercent >= 0
+        && request.resource.data.progressPercent <= 100;
       allow delete: if isAuthenticated() && (isOwner(resource.data.ownerId) || isOwner(resource.data.createdBy));
 
       // Sub-colección: fotos de proyecto
       match /photos/{photoId} {
-        allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-        allow create: if isAuthenticated() && isCompanyMember(resource.data.companyId) && userWritesInLastMinute();
-        allow update: if isAuthenticated() && isOwner(resource.data.uploadedBy);
-        allow delete: if isAuthenticated() && isOwner(resource.data.uploadedBy);
+        allow read: if isAuthenticated()
+          && isCompanyMember(
+            get(/databases/$(database)/documents/projects/$(projectId)).data.companyId
+          );
+        allow create: if isAuthenticated()
+          && request.resource.data.projectId == projectId
+          && request.resource.data.companyId
+            == get(/databases/$(database)/documents/projects/$(projectId)).data.companyId
+          && isCompanyMember(request.resource.data.companyId)
+          && request.resource.data.uploadedBy == request.auth.uid;
+        allow update, delete: if false;
       }
     }
 
@@ -67,8 +677,8 @@ service cloud.firestore {
     // ========================================================================
     match /apuItems/{apuId} {
       allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.createdBy) && userWritesInLastMinute();
+      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId);
+      allow update: if isAuthenticated() && isOwner(resource.data.createdBy);
       allow delete: if isAuthenticated() && isOwner(resource.data.createdBy);
     }
 
@@ -76,30 +686,114 @@ service cloud.firestore {
     // GASTOS (colección: expenses)
     // ========================================================================
     match /expenses/{expenseId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.authorId) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.authorId);
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if (
+          (
+            request.resource.data.keys().hasAny(['machineryLogId'])
+            && hasCompanyRole(
+              request.resource.data.companyId,
+              ['owner', 'warehouse_manager', 'field_worker']
+            )
+            && isValidMachineryExpense(expenseId)
+          )
+          || (
+            request.resource.data.keys().hasAny(['subcontractPaymentId'])
+            && hasCompanyRole(request.resource.data.companyId, ['owner', 'finance'])
+            && isValidSubcontractPaymentExpense(expenseId)
+          )
+          || (
+            !request.resource.data.keys().hasAny(['machineryLogId', 'subcontractPaymentId'])
+            && hasCompanyRole(request.resource.data.companyId, ['owner', 'finance'])
+          )
+        )
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && isProjectInCompany(request.resource.data.projectId, request.resource.data.companyId);
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner', 'finance'])
+        && !resource.data.keys().hasAny(['machineryLogId', 'subcontractPaymentId'])
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && resource.data.companyId == request.resource.data.companyId
+        && isProjectInCompany(request.resource.data.projectId, request.resource.data.companyId);
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'finance'])
+        && !resource.data.keys().hasAny(['machineryLogId', 'subcontractPaymentId']);
     }
 
     // ========================================================================
     // PERSONAL / EMPLEADOS (colección: employees)
     // ========================================================================
     match /employees/{employeeId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.createdBy) && userWritesInLastMinute();
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId);
+      allow update: if isAuthenticated() && isOwner(resource.data.createdBy);
       allow delete: if isAuthenticated() && isOwner(resource.data.createdBy);
+    }
+
+    match /employeeDirectory/{employeeId} {
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create, update: if hasCompanyRole(request.resource.data.companyId, ['owner'])
+        && request.resource.data.id == employeeId
+        && existsAfter(/databases/$(database)/documents/employees/$(employeeId))
+        && getAfter(/databases/$(database)/documents/employees/$(employeeId)).data.companyId
+          == request.resource.data.companyId
+        && getAfter(/databases/$(database)/documents/employees/$(employeeId)).data.name
+          == request.resource.data.name
+        && getAfter(/databases/$(database)/documents/employees/$(employeeId)).data.role
+          == request.resource.data.role;
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner'])
+        && !existsAfter(/databases/$(database)/documents/employees/$(employeeId));
     }
 
     // ========================================================================
     // MAQUINARIA (colección: machinery)
     // ========================================================================
     match /machinery/{machineryId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.userId) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.userId);
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId);
+      allow update: if hasCompanyRole(
+          resource.data.companyId,
+          ['owner', 'warehouse_manager', 'field_worker']
+        )
+        && request.resource.data.companyId == resource.data.companyId
+        && request.resource.data.id == machineryId
+        && (
+          (
+            request.resource.data.get('lastMachineryLogId', '')
+              == resource.data.get('lastMachineryLogId', '')
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'updatedBy', 'currentProjectId'])
+          )
+          || (
+            request.resource.data.get('lastMachineryLogId', '') is string
+            && request.resource.data.get('lastMachineryLogId', '')
+              != resource.data.get('lastMachineryLogId', '')
+            && request.resource.data.currentHorometer is number
+            && request.resource.data.currentHorometer > resource.data.currentHorometer
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly([
+                'currentHorometer',
+                'currentProjectId',
+                'lastMachineryLogId',
+                'status',
+                'updatedBy'
+              ])
+            && existsAfter(
+              /databases/$(database)/documents/machineryLogs/$(request.resource.data.get('lastMachineryLogId', ''))
+            )
+            && hasValidMachineryUse(
+              machineryId,
+              request.resource.data.get('lastMachineryLogId', ''),
+              getAfter(
+                /databases/$(database)/documents/machineryLogs/$(request.resource.data.get('lastMachineryLogId', ''))
+              ).data
+            )
+          )
+        );
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'warehouse_manager']);
     }
 
     // ========================================================================
@@ -107,10 +801,19 @@ service cloud.firestore {
     // Valida empresa + usuario, no machineryId como dueño
     // ========================================================================
     match /machineryLogs/{logId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.userId) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.userId);
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(
+          request.resource.data.companyId,
+          ['owner', 'warehouse_manager', 'field_worker']
+        )
+        && request.resource.data.createdBy == request.auth.uid
+        && exists(/databases/$(database)/documents/machinery/$(request.resource.data.machineryId))
+        && get(/databases/$(database)/documents/machinery/$(request.resource.data.machineryId)).data.companyId
+          == request.resource.data.companyId
+        && isProjectInCompany(request.resource.data.projectId, request.resource.data.companyId)
+        && hasValidMachineryUse(request.resource.data.machineryId, logId, request.resource.data);
+      allow update, delete: if false;
     }
 
     // ========================================================================
@@ -118,8 +821,8 @@ service cloud.firestore {
     // ========================================================================
     match /fieldVisits/{visitId} {
       allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.authorId) && userWritesInLastMinute();
+      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId);
+      allow update: if isAuthenticated() && isOwner(resource.data.authorId);
       allow delete: if isAuthenticated() && isOwner(resource.data.authorId);
     }
 
@@ -128,8 +831,8 @@ service cloud.firestore {
     // ========================================================================
     match /quotes/{quoteId} {
       allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.createdBy) && userWritesInLastMinute();
+      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId);
+      allow update: if isAuthenticated() && isOwner(resource.data.createdBy);
       allow delete: if isAuthenticated() && isOwner(resource.data.createdBy);
     }
 
@@ -138,8 +841,8 @@ service cloud.firestore {
     // ========================================================================
     match /attendance/{attendanceId} {
       allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.authorId) && userWritesInLastMinute();
+      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId);
+      allow update: if isAuthenticated() && isOwner(resource.data.authorId);
       allow delete: if isAuthenticated() && isOwner(resource.data.authorId);
     }
 
@@ -151,6 +854,12 @@ service cloud.firestore {
       allow create: if isAuthenticated() && isOwner(userId);
       allow update: if isAuthenticated() && isOwner(userId);
       allow delete: if isAuthenticated() && isOwner(userId);
+    }
+
+    match /userProfiles/{userId} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId) && request.resource.data.uid == userId;
+      allow list, delete: if false;
     }
 
     // ========================================================================
@@ -165,27 +874,54 @@ service cloud.firestore {
     // EMPRESAS y MEMBRESÍAS
     // ========================================================================
     match /companies/{companyId} {
-      allow read: if isAuthenticated() && isOwner(resource.data.ownerId);
-      allow create: if isAuthenticated() && isOwner(request.auth.uid);
-      allow update: if isAuthenticated() && isOwner(resource.data.ownerId);
-      allow delete: if isAuthenticated() && isOwner(resource.data.ownerId);
+      allow read: if isAuthenticated() && isCompanyMember(companyId);
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if hasCompanyRole(companyId, ['owner'])
+        && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if false;
     }
 
     match /companies/{companyId}/members/{memberId} {
-      allow read: if isAuthenticated() && isCompanyMember(companyId);
-      allow create: if isAuthenticated() && isOwner(request.auth.uid) && isCompanyMember(companyId);
-      allow update: if isAuthenticated() && isCompanyMember(companyId);
-      allow delete: if isAuthenticated() && isCompanyMember(companyId);
+      allow get: if isAuthenticated() && memberId == request.auth.uid;
+      allow list: if isAuthenticated() && isCompanyMember(companyId);
+      allow create: if isAuthenticated()
+        && memberId == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/companies/$(companyId)).data.ownerId == request.auth.uid
+        && request.resource.data.role == 'owner';
+      allow update, delete: if hasCompanyRole(companyId, ['owner']);
+    }
+
+    match /{path=**}/members/{memberId} {
+      allow get, list: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
     // ========================================================================
     // CONFIGURACIÓN DE EMPRESA (colección: companySettings)
     // ========================================================================
     match /companySettings/{settingsId} {
-      allow read: if isAuthenticated() && isOwner(resource.data.ownerId);
-      allow create: if isAuthenticated() && isOwner(request.auth.uid) && request.auth.uid == settingsId;
-      allow update: if isAuthenticated() && isOwner(resource.data.ownerId);
-      allow delete: if isAuthenticated() && isOwner(resource.data.ownerId);
+      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner'])
+        && settingsId == request.resource.data.companyId
+        && request.resource.data.legalName is string
+        && request.resource.data.commercialName is string;
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner'])
+        && request.resource.data.legalName is string
+        && request.resource.data.commercialName is string
+        && request.resource.data.companyId == resource.data.companyId;
+      allow delete: if false;
+    }
+
+    match /qa_runs/{runId} {
+      allow get: if isAuthenticated()
+        && (!exists(/databases/$(database)/documents/qa_runs/$(runId))
+          || isCompanyMember(resource.data.companyId));
+      allow list: if false;
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner'])
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdDocumentIds']);
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner']);
     }
 
     // ========================================================================
@@ -193,9 +929,9 @@ service cloud.firestore {
     // ========================================================================
     match /suppliers/{supplierId} {
       allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.userId) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.userId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'finance']);
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner', 'finance']);
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'finance']);
     }
 
     // ========================================================================
@@ -203,9 +939,9 @@ service cloud.firestore {
     // ========================================================================
     match /warehouses/{warehouseId} {
       allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.userId) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.userId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'warehouse_manager']);
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner', 'warehouse_manager']);
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'warehouse_manager']);
     }
 
     // ========================================================================
@@ -213,55 +949,118 @@ service cloud.firestore {
     // ========================================================================
     match /inventoryItems/{itemId} {
       allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.resource.data.companyId) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.userId) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.userId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'warehouse_manager']);
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner', 'warehouse_manager']);
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'warehouse_manager']);
     }
 
     // ========================================================================
     // MOVIMIENTOS DE INVENTARIO (colección: stockMovements)
     // ========================================================================
     match /stockMovements/{movementId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow write: if false; // Se controla vía transacciones en el servicio
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'warehouse_manager'])
+        && request.resource.data.createdBy == request.auth.uid
+        && (
+          isOpeningMovement(movementId)
+          || isBalanceAdjustment(movementId)
+          || isValidPurchaseReceipt(movementId)
+          || isValidTransferMovement(movementId)
+        );
+      allow update, delete: if false;
     }
 
     // ========================================================================
     // SALDOS DE INVENTARIO (colección: inventoryBalances)
     // ========================================================================
     match /inventoryBalances/{balanceId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow write: if false; // Se controla vía transacciones en el servicio
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create, update: if hasCompanyRole(request.resource.data.companyId, ['owner', 'warehouse_manager'])
+        && isOpeningOrAdjustedBalance(balanceId);
+      allow delete: if false;
     }
 
     // ========================================================================
     // ÓRDENES DE COMPRA (colección: purchaseOrders)
     // ========================================================================
     match /purchaseOrders/{orderId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.auth.uid) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.requestedBy) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.requestedBy);
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'finance'])
+        && isValidPurchaseOrder(orderId);
+      allow update: if request.resource.data.companyId == resource.data.companyId
+        && (
+          (
+            hasCompanyRole(resource.data.companyId, ['owner', 'finance'])
+            &&
+            resource.data.status == 'draft'
+            && request.resource.data.status == 'approved'
+            && request.resource.data.approvedBy == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'approvedBy', 'updatedAt'])
+          )
+          || (
+            hasCompanyRole(resource.data.companyId, ['owner', 'warehouse_manager'])
+            && isValidPurchaseReceiptOrderUpdate(orderId)
+          )
+        );
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'finance']);
+    }
+
+    match /purchaseOrderLineRefs/{lineReferenceId} {
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'finance'])
+        && request.resource.data.createdBy == request.auth.uid
+        && isValidPurchaseOrderLineReference(lineReferenceId);
+      allow update, delete: if false;
     }
 
     // ========================================================================
     // SUBCONTRATOS (colección: subcontracts)
     // ========================================================================
     match /subcontracts/{contractId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.auth.uid) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.createdBy) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.createdBy);
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'finance'])
+        && isValidSubcontract(contractId);
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner', 'finance'])
+        && request.resource.data.companyId == resource.data.companyId
+        && isValidSubcontractPaymentUpdate(contractId);
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'finance']);
     }
 
     // ========================================================================
     // PAGOS DE SUBCONTRATO (colección: subcontractPayments)
     // ========================================================================
     match /subcontractPayments/{paymentId} {
-      allow read: if isAuthenticated() && isCompanyMember(resource.data.companyId);
-      allow create: if isAuthenticated() && isCompanyMember(request.auth.uid) && userWritesInLastMinute();
-      allow update: if isAuthenticated() && isOwner(resource.data.contractId) && userWritesInLastMinute();
-      allow delete: if isAuthenticated() && isOwner(resource.data.contractId);
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'finance'])
+        && isValidSubcontractPayment(paymentId);
+      allow update, delete: if false;
+    }
+
+    match /felInvoices/{invoiceId} {
+      allow get: if canReadCompanyDocument();
+      allow list: if isAuthenticated() && isCompanyMember(resource.data.companyId);
+      allow create: if hasCompanyRole(request.resource.data.companyId, ['owner', 'finance'])
+        && request.resource.data.id == invoiceId
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.totalGTQ is number
+        && request.resource.data.totalGTQ >= 0
+        && request.resource.data.subtotalGTQ is number
+        && request.resource.data.taxAmountGTQ is number
+        && request.resource.data.items is list;
+      allow update: if hasCompanyRole(resource.data.companyId, ['owner', 'finance'])
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.companyId == resource.data.companyId
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.totalGTQ == resource.data.totalGTQ
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if hasCompanyRole(resource.data.companyId, ['owner', 'finance']);
     }
 
     // ✅ Por defecto: DENEGAR TODO documento no explícitamente cubierto

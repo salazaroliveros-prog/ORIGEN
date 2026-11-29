@@ -1,5 +1,7 @@
 # Dockerfile for Playwright Testing
-FROM mcr.microsoft.com/playwright:v1.65.0-jammy
+FROM mcr.microsoft.com/playwright:v1.65.1-jammy
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 

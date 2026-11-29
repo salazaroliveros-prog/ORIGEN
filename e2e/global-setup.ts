@@ -7,9 +7,9 @@ export default async function setup(config: any): Promise<void> {
   console.log(`[setup] Verificando disponibilidad de ${baseURL}...`);
 
   let ready = false;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 100; i++) {
     try {
-      const res = await fetch(baseURL, { signal: AbortSignal.timeout(3_000) });
+      const res = await fetch(baseURL, { signal: AbortSignal.timeout(15_000) });
       if (res.ok) {
         ready = true;
         console.log('[setup] ✓ Servidor disponible');
@@ -20,6 +20,8 @@ export default async function setup(config: any): Promise<void> {
   }
 
   if (!ready) {
-    console.warn('[setup] ⚠ Servidor no respondió después de 60s, continuando igualmente...');
+    throw new Error(
+      '[setup] El servidor no respondió con HTTP exitoso antes de iniciar Playwright.'
+    );
   }
 }

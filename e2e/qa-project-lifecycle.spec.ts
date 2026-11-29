@@ -5,7 +5,7 @@ import { fillExpenseForm, selectActiveProject } from './projectFixture';
 const RUN_ID = Date.now().toString().slice(-6);
 
 async function openTab(page: Page, name: RegExp) {
-  await page.getByRole('button', { name }).first().click();
+  await page.getByRole('tab', { name }).first().click();
   await page.waitForTimeout(1500);
 }
 

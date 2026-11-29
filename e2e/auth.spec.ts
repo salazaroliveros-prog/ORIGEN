@@ -27,8 +27,8 @@ test.describe('Autenticación', () => {
   });
 
   test('la navegación principal con enlace real de la app es visible', async ({ page }) => {
-    // 'Tablero' es un botón de navegación de la barra lateral según Sidebar.tsx
-    await expect(page.getByRole('button', { name: 'Tablero' }).first()).toBeVisible({
+    // La navegación de la barra lateral implementa las vistas como tabs.
+    await expect(page.getByRole('tab', { name: 'Tablero', exact: true })).toBeVisible({
       timeout: 30_000,
     });
   });

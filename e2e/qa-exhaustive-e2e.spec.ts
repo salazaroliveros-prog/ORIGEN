@@ -30,7 +30,7 @@ const RUN_ID = Date.now().toString().slice(-6);
 // ============================================================
 
 async function openTab(page: any, name: string | RegExp) {
-  await page.getByRole('button', { name }).first().click();
+  await page.getByRole('tab', { name }).first().click();
   await page.waitForTimeout(1500);
 }
 
@@ -110,7 +110,7 @@ test.describe('PASO 1 — Autenticación (credenciales correctas, incorrectas, c
       await page.waitForTimeout(4000);
     }
 
-    await expect(page.getByRole('button', { name: 'Tablero' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('tab', { name: 'Tablero' })).toBeVisible({ timeout: 30_000 });
     await expect(
       page
         .getByRole('complementary', { name: 'Navegación principal' })
@@ -132,7 +132,7 @@ test.describe('PASO 1 — Autenticación (credenciales correctas, incorrectas, c
     await page.waitForTimeout(2000);
 
     // Debe mostrar error de validación, no redirigir
-    await expect(page.getByRole('button', { name: 'Tablero' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Tablero' })).toHaveCount(0);
   });
 
   test('PASO-1.03 — Login con contraseña corta (< 6 caracteres) → error', async ({ page }) => {
@@ -148,7 +148,7 @@ test.describe('PASO 1 — Autenticación (credenciales correctas, incorrectas, c
     await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
     await page.waitForTimeout(2000);
 
-    await expect(page.getByRole('button', { name: 'Tablero' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Tablero' })).toHaveCount(0);
   });
 
   test('PASO-1.04 — Login con credenciales incorrectas → error', async ({ page }) => {
@@ -164,7 +164,7 @@ test.describe('PASO 1 — Autenticación (credenciales correctas, incorrectas, c
     await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
     await page.waitForTimeout(2000);
 
-    await expect(page.getByRole('button', { name: 'Tablero' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Tablero' })).toHaveCount(0);
   });
 
   test('PASO-1.05 — Registro exitoso de nuevo usuario', async ({ page }) => {
@@ -206,12 +206,12 @@ test.describe('PASO 2 — Exploración de Interfaz y Navegación (todos los men�
   });
 
   test('PASO-2.01 — Todos los botones de navegación base son visibles', async ({ page }) => {
-    await expect(page.getByRole('button', { name: 'Tablero' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Proyectos & Firmas' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Presupuestos APU' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Cotizaciones' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Gastos & Facturas' }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Maquinaria' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Tablero' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Proyectos & Firmas' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Presupuestos APU' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Cotizaciones' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Gastos & Facturas' }).first()).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Maquinaria' }).first()).toBeVisible();
   });
 
   test('PASO-2.02 — Navegar a cada sección y verificar carga', async ({ page }) => {
@@ -226,7 +226,7 @@ test.describe('PASO 2 — Exploración de Interfaz y Navegación (todos los men�
 
     for (const section of sections) {
       await openTab(page, section);
-      const activeNavigationLink = page.getByRole('button', { name: section }).first();
+      const activeNavigationLink = page.getByRole('tab', { name: section }).first();
       await expect(activeNavigationLink).toBeVisible();
       await expect(activeNavigationLink).toHaveAttribute('aria-current', 'page');
     }
@@ -247,7 +247,7 @@ test.describe('PASO 2 — Exploración de Interfaz y Navegación (todos los men�
   });
 
   test('PASO-2.04 — Planillas Guate visible y navegable para administrador', async ({ page }) => {
-    const planillas = page.getByRole('button', { name: 'Planillas Guate' }).first();
+    const planillas = page.getByRole('tab', { name: 'Planillas Guate' }).first();
     await expect(planillas).toBeVisible({ timeout: 20_000 });
     await planillas.click();
     await expect(planillas).toHaveAttribute('aria-current', 'page');
@@ -489,7 +489,7 @@ test.describe('PASO 4 — Profundidad de Pruebas (submenús, módulos anidados, 
 
     // Confirm persistence independently of the current React state.
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Tablero' })).toBeVisible({
+    await expect(page.getByRole('tab', { name: 'Tablero' })).toBeVisible({
       timeout: 30_000,
     });
     await openTab(page, 'Proyectos & Firmas');
@@ -705,7 +705,7 @@ test.describe('PASO 5 — Validación del 100% (casos de borde, formularios, UI 
         });
         await expect(inventoryHeading).toBeVisible({ timeout: 15_000 });
       } else {
-        const activeNavigationLink = page.getByRole('button', { name: section }).first();
+        const activeNavigationLink = page.getByRole('tab', { name: section }).first();
         await expect(activeNavigationLink).toBeVisible();
         await expect(activeNavigationLink).toHaveAttribute('aria-current', 'page');
       }
@@ -741,7 +741,7 @@ test.describe('PASO 5 — Validación del 100% (casos de borde, formularios, UI 
     ];
 
     for (const section of criticalSections) {
-      const navigationButton = page.getByRole('button', { name: section }).first();
+      const navigationButton = page.getByRole('tab', { name: section }).first();
       await expect(navigationButton).toBeVisible({ timeout: 20_000 });
       await navigationButton.click();
       await expect(navigationButton).toHaveAttribute('aria-current', 'page');

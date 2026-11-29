@@ -68,6 +68,8 @@ async function main() {
   const tsconfigFileName = `.tsconfig.e2e-${runId}.json`;
   const tsconfigPath = path.join(repositoryRoot, tsconfigFileName);
   const nextEnvPath = path.join(repositoryRoot, 'next-env.d.ts');
+  const projectTsConfigPath = path.join(repositoryRoot, 'tsconfig.json');
+  const originalTsConfig = readFileSync(projectTsConfigPath, 'utf8');
   const originalNextEnv = readFileSync(nextEnvPath, 'utf8');
 
   let exitCode = 1;
@@ -81,12 +83,16 @@ async function main() {
           const projectConfig = JSON.parse(
             readFileSync(path.join(repositoryRoot, 'tsconfig.json'), 'utf8')
           );
-          // No incluir declaraciones .next/types ni .next/dev/types de builds
-          // previos. Next agregará los tipos de esta corrida al tsconfig temporal.
+          // Exclude old build types and include this run's generated route types.
           if (Array.isArray(projectConfig.include)) {
-            projectConfig.include = projectConfig.include.filter(
-              (entry) => typeof entry !== 'string' || (!entry.startsWith('.next/') && !entry.startsWith('./.next/'))
-            );
+            projectConfig.include = projectConfig.include.filter((entry) => {
+              if (typeof entry !== 'string') return true;
+              const normalizedEntry = entry.replace(/^\.\//, '');
+              return (
+                !normalizedEntry.startsWith('.next/') && !normalizedEntry.startsWith('.next-e2e-')
+              );
+            });
+            projectConfig.include.push(`.next-e2e-${runId}/types/**/*.ts`);
           }
           return JSON.stringify(projectConfig, null, 2) + '\n';
         })(),
@@ -98,6 +104,9 @@ async function main() {
     // datos de otro test. Firebase Auth/Firestore/Storage serán emuladores limpios.
     const env = {
       ...process.env,
+      PLAYWRIGHT_BROWSERS_PATH:
+        process.env.PLAYWRIGHT_BROWSERS_PATH ??
+        path.join(repositoryRoot, 'node_modules', '.cache', 'ms-playwright'),
       ORIGEN_E2E_RUN_ID: runId,
       ORIGEN_E2E_TSCONFIG_PATH: tsconfigFileName,
       E2E_PORT: String(port),
@@ -107,6 +116,7 @@ async function main() {
       E2E_ALLOW_FIREBASE_MUTATIONS: '1',
       E2E_FIREBASE_TARGET: 'emulator',
       E2E_PLAYWRIGHT_ARGS: JSON.stringify(process.argv.slice(2)),
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --max-old-space-size=1024`.trim(),
       NEXT_TELEMETRY_DISABLED: '1',
       NEXT_PUBLIC_USE_FIREBASE_EMULATORS: 'true',
       NEXT_PUBLIC_FIREBASE_PROJECT_ID: projectId,
@@ -119,7 +129,7 @@ async function main() {
     };
 
     console.log(`[e2e] Run: ${runId}`);
-    console.log(`[e2e] App aislada: ${env.E2E_BASE_URL}`);
+    console.log(`[e2e] App de desarrollo aislada: ${env.E2E_BASE_URL}`);
     console.log(`[e2e] Firebase project: ${projectId} (emuladores desechables)`);
 
     const executable = process.platform === 'win32' ? 'npx.cmd' : 'npx';
@@ -154,8 +164,15 @@ async function main() {
     // Next.js modifica el tsconfig temporal y la referencia de next-env.d.ts
     // durante el arranque. Restaura ambos artefactos aunque falle el emulador
     // o Playwright, para que una corrida no contamine la siguiente.
-    await writeFile(nextEnvPath, originalNextEnv, 'utf8');
-    await rm(tsconfigPath, { force: true });
+    await Promise.all([
+      writeFile(nextEnvPath, originalNextEnv, 'utf8'),
+      writeFile(projectTsConfigPath, originalTsConfig, 'utf8'),
+      rm(tsconfigPath, { force: true }),
+      rm(path.join(repositoryRoot, `.next-e2e-${runId}`), {
+        recursive: true,
+        force: true,
+      }),
+    ]);
   }
 
   process.exitCode = exitCode;

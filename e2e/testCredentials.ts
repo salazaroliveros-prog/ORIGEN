@@ -34,7 +34,7 @@ async function waitForWorkspaceReady(page: Page) {
 export async function ensureAuthenticated(page: Page) {
   await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 60_000 });
 
-  const dashboard = page.getByRole('button', { name: 'Tablero' }).first();
+  const dashboard = page.getByRole('tab', { name: 'Tablero', exact: true });
   const emailField = page.getByLabel('Correo electrónico');
 
   // Esperar a que aparezca ALGO
@@ -66,9 +66,7 @@ export async function ensureAuthenticated(page: Page) {
     if (!isDashboard) {
       // Buscar alternativas
       const hasTablero = await page
-        .locator('button, a')
-        .filter({ hasText: 'Tablero' })
-        .first()
+        .getByRole('tab', { name: 'Tablero', exact: true })
         .isVisible({ timeout: 10_000 })
         .catch(() => false);
       if (!hasTablero) {

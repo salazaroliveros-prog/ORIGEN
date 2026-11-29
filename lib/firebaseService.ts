@@ -180,6 +180,8 @@ const isNewFirebaseApp = !hasExistingFirebaseApp;
 // falla de forma visible: no hay riesgo de escribir datos en otro proyecto.
 const useFirebaseEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === 'true';
 const firebaseEmulatorHost = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
+const shouldConnectToFirebaseEmulators =
+  useFirebaseEmulators && typeof window !== 'undefined' && isNewFirebaseApp;
 
 if (useFirebaseEmulators && process.env.NODE_ENV === 'production') {
   console.warn(
@@ -227,7 +229,7 @@ function createFirestoreInstance(): ReturnType<typeof getFirestore> | null {
 export const db = createFirestoreInstance();
 export const auth = app ? getAuth(app) : null;
 
-if (useFirebaseEmulators && isNewFirebaseApp && auth && db) {
+if (shouldConnectToFirebaseEmulators && auth && db) {
   connectAuthEmulator(auth, `http://${firebaseEmulatorHost}:9099`, { disableWarnings: true });
   connectFirestoreEmulator(db, firebaseEmulatorHost, 8080);
 }
@@ -260,7 +262,7 @@ if (!useFirebaseEmulators && typeof window !== 'undefined' && firebaseConfig.app
 // Initialize Firebase Storage
 export const storage = app ? getStorage(app) : null;
 
-if (useFirebaseEmulators && isNewFirebaseApp && storage) {
+if (shouldConnectToFirebaseEmulators && storage) {
   connectStorageEmulator(storage, firebaseEmulatorHost, 9199);
 }
 

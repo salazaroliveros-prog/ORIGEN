@@ -7,7 +7,7 @@ on:
     branches: [main, develop]
 
 env:
-  NODE_VERSION: '26'
+  NODE_VERSION: '24'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -198,7 +198,9 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          npx playwright install-deps chromium
+          npm run e2e:install-browser
 
       - name: Run E2E Tests
         run: npm run test:e2e -- --project=chromium
