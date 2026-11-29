@@ -52,9 +52,10 @@ const UpcomingMilestonesComponent = memo(function UpcomingMilestonesComponent({ 
         ? milestones
         : projects.flatMap((p) => p.scheduleMilestones ?? []);
 
-    const today = new Date('2026-11-01T00:00:00');
-    const in7Days = new Date(today);
-    in7Days.setDate(today.getDate() + 30);
+    // Usar la fecha actual (no una fecha fija): los vencimientos se calculan
+    // contra el día de hoy en precisión de día.
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
     return allMilestones
       .filter((m) => {

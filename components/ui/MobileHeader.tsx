@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input';
 interface MobileHeaderProps {
   title: string;
   onMenuToggle?: () => void;
+  menuOpen?: boolean;
   onBack?: () => void;
   showSearch?: boolean;
   userName?: string;
@@ -20,6 +21,7 @@ interface MobileHeaderProps {
 export function MobileHeader({
   title,
   onMenuToggle,
+  menuOpen = false,
   onBack,
   showSearch = false,
   userName,
@@ -38,6 +40,7 @@ export function MobileHeader({
           size="sm"
           onClick={onBack}
           className="h-8 w-8 p-0"
+          aria-label="Volver"
         >
           <ChevronDown size={18} />
         </Button>
@@ -49,8 +52,10 @@ export function MobileHeader({
           size="sm"
           onClick={onMenuToggle}
           className="h-8 w-8 p-0"
+          aria-label={menuOpen ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
+          aria-expanded={menuOpen}
         >
-          <Menu size={20} />
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
         </Button>
       )}
 

@@ -145,6 +145,7 @@ export function Navbar({
         <MobileHeader
           title={tabs.find((t) => t.id === activeTab)?.label || 'Tablero'}
           onMenuToggle={onToggleMobileSidebar}
+          menuOpen={isMobileSidebarOpen}
           onBack={() => {}}
           userName={currentUser?.email?.split('@')[0] || 'Usuario'}
           userEmail={currentUser?.email || undefined}
