@@ -50,10 +50,13 @@ export async function createTestProject(page: Page, project: TestProject): Promi
 
   // Esperar a que la lista de proyectos se sincronice desde Firestore y
   // renderice el selector. En CI el emulador puede tardar más que en local.
-  await page.waitForFunction(() => {
-    const select = document.querySelector('select[aria-label="Proyecto activo"]');
-    return select !== null;
-  }, { timeout: 30_000 });
+  await page.waitForFunction(
+    () => {
+      const select = document.querySelector('select[aria-label="Proyecto activo"]');
+      return select !== null;
+    },
+    { timeout: 30_000 }
+  );
 
   // La sincronización se confirma en el selector accesible. No buscar el código
   // en toda la página: la opción HTML del <select> existe en el DOM, pero no
