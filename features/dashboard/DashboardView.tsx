@@ -18,6 +18,7 @@ import {
   ProgressComparison,
   StackedBudget,
   ProjectBreakdown,
+  UpcomingMilestones,
 } from './widgets';
 import { DashboardWidgetsModal } from './DashboardWidgetsModal';
 
@@ -275,6 +276,13 @@ export function DashboardView({
             totals={totals}
             visible={visibleWidgets.projectBreakdown}
             onToggle={() => handleToggleWidget('projectBreakdown')}
+          />
+        </Card>
+        <Card variant="elevated" padding="md">
+          <UpcomingMilestones
+            projects={filteredProjects}
+            milestones={milestones}
+            onSelectProject={onSelectProject}
           />
         </Card>
       </div>

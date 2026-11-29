@@ -22,8 +22,6 @@ import {
 import type { User } from 'firebase/auth';
 import type { AuthSessionStatus } from '@/lib/firebaseAuth';
 import type { CompanySettings, Project, CompanyWorkspaceOption } from '@/lib/types';
-import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { Sidebar } from '@/components/ui/Sidebar';
 import { MobileHeader } from '@/components/ui/MobileHeader';
 import { BottomNav } from '@/components/ui/BottomNav';

@@ -8,18 +8,18 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-hot-toast';
 import { useAuthSession } from '@/lib/hooks/useAuthSession';
+import { useCompanyWorkspace } from '@/lib/hooks/useCompanyWorkspace';
 import { useFelInvoices } from '@/lib/hooks/data/useFelInvoices';
 import {
   normalizeFelInvoiceItems,
   calculateFelInvoiceTotals,
-  formatFelDteNumber,
   formatFelCurrency,
 } from '@/lib/domain/felInvoice';
-import type { FelInvoice, FelInvoiceItem, FelInvoiceEmisor, FelInvoiceReceptor } from '@/lib/types';
+import type { FelInvoice, FelInvoiceItem } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -44,55 +44,56 @@ interface NewInvoiceFormData {
   paymentDate: string;
 }
 
+const EMPTY_FORM: NewInvoiceFormData = {
+  dteNumber: '',
+  serie: 'F',
+  correlativo: '000000001',
+  date: new Date().toISOString().split('T')[0],
+  emisorNit: '',
+  emisorNombre: '',
+  emisorDireccion: '',
+  emisorCorreo: '',
+  emisorTelefono: '',
+  receptorNit: '',
+  receptorNombre: '',
+  receptorDireccion: '',
+  receptorCorreo: '',
+  receptorTelefono: '',
+  notes: '',
+  paymentMethod: 'Efectivo',
+  paymentDate: new Date().toISOString().split('T')[0],
+};
+
+const newItem = (): FelInvoiceItem => ({
+  id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  description: '',
+  quantity: 1,
+  unit: 'Und',
+  unitPriceGTQ: 0,
+  totalPriceGTQ: 0,
+  taxRate: 12,
+  taxAmountGTQ: 0,
+});
+
 export default function NewFelInvoicePage() {
   const router = useRouter();
-  const { currentUser } = useAuthSession();
+  const { currentUser, status: authStatus } = useAuthSession();
+  const { workspace, loading: workspaceLoading, error: workspaceError } =
+    useCompanyWorkspace(currentUser);
   const { addInvoice, loading } = useFelInvoices({
-    companyId: '', // se resolverá desde el contexto
-    currentUserId: '',
+    companyId: workspace?.id,
+    currentUserId: currentUser?.uid,
   });
 
-  const [formData, setFormData] = useState<NewInvoiceFormData>({
-    dteNumber: '',
-    serie: 'F',
-    correlativo: '000000001',
-    date: new Date().toISOString().split('T')[0],
-    emisorNit: '',
-    emisorNombre: '',
-    emisorDireccion: '',
-    emisorCorreo: '',
-    emisorTelefono: '',
-    receptorNit: '',
-    receptorNombre: '',
-    receptorDireccion: '',
-    receptorCorreo: '',
-    receptorTelefono: '',
-    notes: '',
-    paymentMethod: 'Efectivo',
-    paymentDate: new Date().toISOString().split('T')[0],
-  });
-
-  const [items, setItems] = useState<FelInvoiceItem[]>([
-    {
-      id: 'item-1',
-      description: '',
-      quantity: 1,
-      unit: 'Und',
-      unitPriceGTQ: 0,
-      totalPriceGTQ: 0,
-      taxRate: 12,
-      taxAmountGTQ: 0,
-    },
-  ]);
-
+  const [formData, setFormData] = useState<NewInvoiceFormData>(EMPTY_FORM);
+  const [items, setItems] = useState<FelInvoiceItem[]>([newItem()]);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [editItemData, setEditItemData] = useState<{
-    description: string;
-    quantity: string;
-    unit: string;
-    unitPriceGTQ: string;
-  }>({ description: '', quantity: '', unit: 'Und', unitPriceGTQ: '' });
-
+  const [editItemData, setEditItemData] = useState({
+    description: '',
+    quantity: '',
+    unit: 'Und',
+    unitPriceGTQ: '',
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Recalcular totales cuando cambian los ítems
@@ -101,36 +102,20 @@ export default function NewFelInvoicePage() {
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
 
-    if (!formData.dteNumber.trim()) {
-      newErrors.dteNumber = 'El número de DTE es requerido';
-    }
-    if (!formData.serie.trim()) {
-      newErrors.serie = 'La serie es requerida';
-    }
-    if (!formData.correlativo.trim()) {
-      newErrors.correlativo = 'El correlativo es requerido';
-    }
-    if (!formData.date) {
-      newErrors.date = 'La fecha es requerida';
-    }
-    if (!formData.emisorNit.trim()) {
-      newErrors.emisorNit = 'El NIT del emisor es requerido';
-    }
-    if (!formData.emisorNombre.trim()) {
-      newErrors.emisorNombre = 'El nombre del emisor es requerido';
-    }
-    if (!formData.emisorDireccion.trim()) {
+    if (!formData.dteNumber.trim()) newErrors.dteNumber = 'El número de DTE es requerido';
+    if (!formData.serie.trim()) newErrors.serie = 'La serie es requerida';
+    if (!formData.correlativo.trim()) newErrors.correlativo = 'El correlativo es requerido';
+    if (!formData.date) newErrors.date = 'La fecha es requerida';
+    if (!formData.emisorNit.trim()) newErrors.emisorNit = 'El NIT del emisor es requerido';
+    if (!formData.emisorNombre.trim()) newErrors.emisorNombre = 'El nombre del emisor es requerido';
+    if (!formData.emisorDireccion.trim())
       newErrors.emisorDireccion = 'La dirección del emisor es requerida';
-    }
-    if (!formData.receptorNit.trim()) {
-      newErrors.receptorNit = 'El NIT del receptor es requerido';
-    }
-    if (!formData.receptorNombre.trim()) {
+    if (!formData.receptorNit.trim()) newErrors.receptorNit = 'El NIT del receptor es requerido';
+    if (!formData.receptorNombre.trim())
       newErrors.receptorNombre = 'El nombre del receptor es requerido';
-    }
-    if (!formData.receptorDireccion.trim()) {
+    if (!formData.receptorDireccion.trim())
       newErrors.receptorDireccion = 'La dirección del receptor es requerida';
-    }
+
     if (items.length === 0) {
       newErrors.items = 'Debe agregar al menos un ítem';
     } else {
@@ -151,29 +136,8 @@ export default function NewFelInvoicePage() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const addItem = () => {
-    const newItem: FelInvoiceItem = {
-      id: `item-${Date.now()}`,
-      description: '',
-      quantity: 1,
-      unit: 'Und',
-      unitPriceGTQ: 0,
-      totalPriceGTQ: 0,
-      taxRate: 12,
-      taxAmountGTQ: 0,
-    };
-    setItems([...items, newItem]);
-  };
-
-  const removeItem = (id: string) => {
-    setItems(items.filter((i) => i.id !== id));
-  };
-
-  const updateItem = (id: string, field: keyof FelInvoiceItem, value: any) => {
-    setItems(
-      items.map((i) => (i.id === id ? { ...i, [field]: value } : i))
-    );
-  };
+  const addItem = () => setItems((prev) => [...prev, newItem()]);
+  const removeItem = (id: string) => setItems((prev) => prev.filter((i) => i.id !== id));
 
   const startEditItem = (id: string) => {
     const item = items.find((i) => i.id === id);
@@ -191,27 +155,17 @@ export default function NewFelInvoicePage() {
     if (!editingItemId) return;
     const quantity = parseFloat(editItemData.quantity) || 0;
     const unitPriceGTQ = parseFloat(editItemData.unitPriceGTQ) || 0;
-    setItems(
-      items.map((i) =>
+    setItems((prev) =>
+      prev.map((i) =>
         i.id === editingItemId
-          ? {
-              ...i,
-              description: editItemData.description,
-              quantity,
-              unit: editItemData.unit,
-              unitPriceGTQ,
-            }
+          ? { ...i, description: editItemData.description, quantity, unit: editItemData.unit, unitPriceGTQ }
           : i
       )
     );
     setEditingItemId(null);
   };
 
-  const cancelEditItem = () => {
-    setEditingItemId(null);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!validateForm()) {
@@ -219,8 +173,8 @@ export default function NewFelInvoicePage() {
       return;
     }
 
-    if (!currentUser) {
-      toast.error('No hay sesión activa');
+    if (!currentUser || !workspace) {
+      toast.error('No hay una empresa activa para registrar la factura.');
       return;
     }
 
@@ -229,7 +183,7 @@ export default function NewFelInvoicePage() {
 
     const invoice: FelInvoice = {
       id: `fel-${Date.now()}`,
-      companyId: '', // se resolverá en el hook
+      companyId: workspace.id,
       authorId: currentUser.uid,
       dteNumber: formData.dteNumber.trim(),
       serie: formData.serie.trim(),
@@ -261,14 +215,46 @@ export default function NewFelInvoicePage() {
       updatedAt: new Date().toISOString(),
     };
 
-    addInvoice(invoice).then((success) => {
-      if (success) {
-        setTimeout(() => {
-          router.replace(`/fel-invoices/${invoice.id}/print`);
-        }, 1500);
-      }
-    });
+    const success = await addInvoice(invoice);
+    if (success) {
+      setFormData(EMPTY_FORM);
+      setItems([newItem()]);
+      setErrors({});
+      setTimeout(() => {
+        router.replace(`/fel-invoices/${invoice.id}/print`);
+      }, 1500);
+    }
   };
+
+  if (authStatus === 'loading' || workspaceLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950">
+        <div className="text-center">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full border-4 border-brand-primary/30 border-t-brand-primary animate-spin mb-4" />
+          <p className="text-slate-400">Preparando el formulario…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser || authStatus !== 'authenticated' || !workspace) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-950 px-4 text-center">
+        <Card variant="glass" padding="lg" className="max-w-md">
+          <h1 className="text-xl font-bold text-white">No se puede crear la factura</h1>
+          <p className="mt-2 text-sm text-slate-400">
+            {workspaceError ??
+              'Inicia sesión con una empresa activa para registrar facturas FEL.'}
+          </p>
+          <div className="mt-4 flex justify-center">
+            <Button variant="outline" size="md" onClick={() => router.replace('/fel-invoices')}>
+              Volver al listado
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto p-4">
@@ -296,8 +282,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="FAC-001-000000001"
                 value={formData.dteNumber}
-                onChange={(e) =>
-                  setFormData({ ...formData, dteNumber: e.target.value })}
+                onChange={(e) => setFormData({ ...formData, dteNumber: e.target.value })}
                 required
                 variant={errors.dteNumber ? 'error' : 'default'}
               />
@@ -326,9 +311,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="000000001"
                 value={formData.correlativo}
-                onChange={(e) =>
-                  setFormData({ ...formData, correlativo: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, correlativo: e.target.value })}
                 required
                 variant={errors.correlativo ? 'error' : 'default'}
               />
@@ -361,9 +344,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="1234567-8"
                 value={formData.emisorNit}
-                onChange={(e) =>
-                  setFormData({ ...formData, emisorNit: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, emisorNit: e.target.value })}
                 required
                 variant={errors.emisorNit ? 'error' : 'default'}
               />
@@ -379,9 +360,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="Nombre de la empresa emisora"
                 value={formData.emisorNombre}
-                onChange={(e) =>
-                  setFormData({ ...formData, emisorNombre: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, emisorNombre: e.target.value })}
                 required
                 variant={errors.emisorNombre ? 'error' : 'default'}
               />
@@ -400,9 +379,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="Dirección completa"
                 value={formData.emisorDireccion}
-                onChange={(e) =>
-                  setFormData({ ...formData, emisorDireccion: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, emisorDireccion: e.target.value })}
                 required
                 variant={errors.emisorDireccion ? 'error' : 'default'}
               />
@@ -418,9 +395,7 @@ export default function NewFelInvoicePage() {
                 type="email"
                 placeholder="empresa@correo.com"
                 value={formData.emisorCorreo}
-                onChange={(e) =>
-                  setFormData({ ...formData, emisorCorreo: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, emisorCorreo: e.target.value })}
               />
             </div>
           </div>
@@ -434,9 +409,7 @@ export default function NewFelInvoicePage() {
                 type="tel"
                 placeholder="+502 1234-5678"
                 value={formData.emisorTelefono}
-                onChange={(e) =>
-                  setFormData({ ...formData, emisorTelefono: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, emisorTelefono: e.target.value })}
               />
             </div>
           </div>
@@ -451,9 +424,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="1234567-8"
                 value={formData.receptorNit}
-                onChange={(e) =>
-                  setFormData({ ...formData, receptorNit: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, receptorNit: e.target.value })}
                 required
                 variant={errors.receptorNit ? 'error' : 'default'}
               />
@@ -469,9 +440,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="Nombre del cliente"
                 value={formData.receptorNombre}
-                onChange={(e) =>
-                  setFormData({ ...formData, receptorNombre: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, receptorNombre: e.target.value })}
                 required
                 variant={errors.receptorNombre ? 'error' : 'default'}
               />
@@ -490,9 +459,7 @@ export default function NewFelInvoicePage() {
                 type="text"
                 placeholder="Dirección completa"
                 value={formData.receptorDireccion}
-                onChange={(e) =>
-                  setFormData({ ...formData, receptorDireccion: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, receptorDireccion: e.target.value })}
                 required
                 variant={errors.receptorDireccion ? 'error' : 'default'}
               />
@@ -508,9 +475,7 @@ export default function NewFelInvoicePage() {
                 type="email"
                 placeholder="cliente@correo.com"
                 value={formData.receptorCorreo}
-                onChange={(e) =>
-                  setFormData({ ...formData, receptorCorreo: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, receptorCorreo: e.target.value })}
               />
             </div>
           </div>
@@ -524,9 +489,7 @@ export default function NewFelInvoicePage() {
                 type="tel"
                 placeholder="+502 1234-5678"
                 value={formData.receptorTelefono}
-                onChange={(e) =>
-                  setFormData({ ...formData, receptorTelefono: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, receptorTelefono: e.target.value })}
               />
             </div>
           </div>
@@ -535,136 +498,115 @@ export default function NewFelInvoicePage() {
           <div>
             <div className="flex justify-between items-end mb-2">
               <h3 className="text-sm font-semibold text-white">Ítems de la Factura</h3>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={addItem}
-                className="text-xs"
-              >
+              <Button variant="outline" size="sm" onClick={addItem} className="text-xs">
                 + Agregar Ítem
               </Button>
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-white/[0.05]">
-                <tr>
-                  <th className="text-left pb-2">Descripción</th>
-                  <th className="text-right pb-2">Cantidad</th>
-                  <th className="text-right pb-2">Unidad</th>
-                  <th className="text-right pb-2">Precio Unit. (Q)</th>
-                  <th className="text-right pb-2">Total (Q)</th>
-                  <th className="text-right pb-2">IVA (Q)</th>
-                  <th className="text-center pb-2">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.id} className="border-b border-white/10">
-                    {editingItemId === item.id ? (
-                      <td colSpan={5}>
-                        <div className="flex gap-2">
-                          <Input
-                            value={editItemData.description}
-                            onChange={(e) =>
-                              setEditItemData({
-                                ...editItemData,
-                                description: e.target.value,
-                              })
-                            }
-                            className="flex-1 text-xs"
-                            placeholder="Descripción"
-                          />
-                          <Input
-                            type="number"
-                            value={editItemData.quantity}
-                            onChange={(e) =>
-                              setEditItemData({
-                                ...editItemData,
-                                quantity: e.target.value,
-                              })
-                            }
-                            className="w-16 text-xs"
-                            placeholder="Cant."
-                          />
-                          <Input
-                            value={editItemData.unit}
-                            onChange={(e) =>
-                              setEditItemData({
-                                ...editItemData,
-                                unit: e.target.value,
-                              })
-                            }
-                            className="w-20 text-xs"
-                            placeholder="Und"
-                          />
-                          <Input
-                            type="number"
-                            step="0.01"
-                            value={editItemData.unitPriceGTQ}
-                            onChange={(e) =>
-                              setEditItemData({
-                                ...editItemData,
-                                unitPriceGTQ: e.target.value,
-                              })
-                            }
-                            className="w-24 text-xs"
-                            placeholder="0.00"
-                          />
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={saveEditItem}
-                            className="text-xs"
-                          >
-                            Guardar
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={cancelEditItem}
-                            className="text-xs text-red-400"
-                          >
-                            Cancelar
-                          </Button>
-                        </div>
-                      </td>
-                    ) : (
-                      <>
-                        <td className="py-2">{item.description}</td>
-                        <td className="text-right py-2">{item.quantity}</td>
-                        <td className="text-right py-2">{item.unit}</td>
-                        <td className="text-right py-2">
-                          {formatFelCurrency(item.unitPriceGTQ)}
-                        </td>
-                        <td className="text-right py-2 font-medium">
-                          {formatFelCurrency(item.totalPriceGTQ)}
-                        </td>
-                        <td className="text-right py-2">
-                          {formatFelCurrency(item.taxAmountGTQ ?? 0)}
-                        </td>
-                        <td className="text-center py-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => startEditItem(item.id)}
-                            className="text-xs"
-                          >
-                            Editar
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => removeItem(item.id)}
-                            className="text-xs text-red-400"
-                          >
-                            Eliminar
-                          </Button>
-                        </td>
-                      </>
-                    )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-white/[0.05]">
+                  <tr>
+                    <th className="text-left pb-2">Descripción</th>
+                    <th className="text-right pb-2">Cantidad</th>
+                    <th className="text-right pb-2">Unidad</th>
+                    <th className="text-right pb-2">Precio Unit. (Q)</th>
+                    <th className="text-right pb-2">Total (Q)</th>
+                    <th className="text-right pb-2">IVA (Q)</th>
+                    <th className="text-center pb-2">Acciones</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr key={item.id} className="border-b border-white/10">
+                      {editingItemId === item.id ? (
+                        <td colSpan={7}>
+                          <div className="flex flex-wrap gap-2">
+                            <Input
+                              value={editItemData.description}
+                              onChange={(e) =>
+                                setEditItemData({ ...editItemData, description: e.target.value })
+                              }
+                              className="flex-1 min-w-[12rem] text-xs"
+                              placeholder="Descripción"
+                            />
+                            <Input
+                              type="number"
+                              value={editItemData.quantity}
+                              onChange={(e) =>
+                                setEditItemData({ ...editItemData, quantity: e.target.value })
+                              }
+                              className="w-20 text-xs"
+                              placeholder="Cant."
+                            />
+                            <Input
+                              value={editItemData.unit}
+                              onChange={(e) =>
+                                setEditItemData({ ...editItemData, unit: e.target.value })
+                              }
+                              className="w-20 text-xs"
+                              placeholder="Und"
+                            />
+                            <Input
+                              type="number"
+                              step="0.01"
+                              value={editItemData.unitPriceGTQ}
+                              onChange={(e) =>
+                                setEditItemData({ ...editItemData, unitPriceGTQ: e.target.value })
+                              }
+                              className="w-24 text-xs"
+                              placeholder="0.00"
+                            />
+                            <Button variant="outline" size="sm" onClick={saveEditItem} className="text-xs">
+                              Guardar
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditingItemId(null)}
+                              className="text-xs text-red-400"
+                            >
+                              Cancelar
+                            </Button>
+                          </div>
+                        </td>
+                      ) : (
+                        <>
+                          <td className="py-2">{item.description}</td>
+                          <td className="text-right py-2">{item.quantity}</td>
+                          <td className="text-right py-2">{item.unit}</td>
+                          <td className="text-right py-2">{formatFelCurrency(item.unitPriceGTQ)}</td>
+                          <td className="text-right py-2 font-medium">
+                            {formatFelCurrency(item.totalPriceGTQ)}
+                          </td>
+                          <td className="text-right py-2">
+                            {formatFelCurrency(item.taxAmountGTQ ?? 0)}
+                          </td>
+                          <td className="text-center py-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => startEditItem(item.id)}
+                              className="text-xs"
+                            >
+                              Editar
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => removeItem(item.id)}
+                              className="text-xs text-red-400"
+                            >
+                              Eliminar
+                            </Button>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {errors.items && <p className="mt-1 text-xs text-red-400">{errors.items}</p>}
           </div>
 
           {/* Totals */}
@@ -698,9 +640,7 @@ export default function NewFelInvoicePage() {
               <Input
                 type="text"
                 value={formData.paymentMethod}
-                onChange={(e) =>
-                  setFormData({ ...formData, paymentMethod: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value })}
                 required
               />
             </div>
@@ -711,9 +651,7 @@ export default function NewFelInvoicePage() {
               <Input
                 type="date"
                 value={formData.paymentDate}
-                onChange={(e) =>
-                  setFormData({ ...formData, paymentDate: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
               />
             </div>
           </div>
@@ -724,8 +662,7 @@ export default function NewFelInvoicePage() {
             </label>
             <textarea
               value={formData.notes}
-              onChange={(e) =>
-                setFormData({ ...formData, notes: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               rows={3}
               className="w-full rounded-xl border border-white/10 bg-slate-800/50 px-3 py-2 text-sm focus:ring-2 focus:ring-brand-secondary/50"
               placeholder="Observaciones adicionales de la factura…"

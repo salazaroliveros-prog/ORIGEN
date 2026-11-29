@@ -569,6 +569,44 @@ service cloud.firestore {
         hasCompanyRole(existing().companyId, ['owner', 'admin', 'project_manager']);
     }
 
+    function isValidFelInvoice(data) {
+      return data.keys().hasAll([
+          id, companyId, dteNumber, serie, correlativo,
+          date, status, items, totalGTQ, authorId
+        ]) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.companyId is string &&
+        data.dteNumber is string && data.dteNumber.size() <= 64 &&
+        data.serie is string && data.serie.size() <= 16 &&
+        data.correlativo is string && data.correlativo.size() <= 32 &&
+        data.date is string && data.date.size() <= 30 &&
+        data.status in [Borrador, Emitida, Anulada] &&
+        data.items is list && data.items.size() <= 500 &&
+        data.totalGTQ is number && data.totalGTQ >= 0 &&
+        data.authorId is string;
+    }
+
+    // Facturas FEL (ingreso manual desde SAT). Solo la empresa duena accede.
+    match /felInvoices/{invoiceId} {
+      allow get: if isCompanyMember(existing().companyId);
+      allow list: if isCompanyMember(resource.data.companyId);
+      allow create: if isValidId(invoiceId) &&
+        hasCompanyRole(incoming().companyId, [owner, admin, finance]) &&
+        incoming().id == invoiceId &&
+        incoming().companyId is string &&
+        incoming().authorId == request.auth.uid &&
+        isValidFelInvoice(incoming());
+      allow update: if isValidId(invoiceId) &&
+        hasCompanyRole(existing().companyId, [owner, admin, finance]) &&
+        incoming().id == existing().id &&
+        incoming().id == invoiceId &&
+        incoming().companyId == existing().companyId &&
+        incoming().authorId == existing().authorId &&
+        isValidFelInvoice(incoming());
+      allow delete: if isValidId(invoiceId) &&
+        hasCompanyRole(existing().companyId, [owner, admin]);
+    }
+
     // FCM registration tokens are private to the authenticated user.
     match /fcm_tokens/{tokenId} {
       allow get: if isSignedIn() && existing().ownerId == request.auth.uid;

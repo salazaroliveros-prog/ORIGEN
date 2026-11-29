@@ -7,10 +7,11 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-hot-toast';
 import { useAuthSession } from '@/lib/hooks/useAuthSession';
+import { useCompanyWorkspace } from '@/lib/hooks/useCompanyWorkspace';
 import { useFelInvoices } from '@/lib/hooks/data/useFelInvoices';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -20,9 +21,13 @@ import type { FelInvoice } from '@/lib/types';
 
 export default function FelInvoicesListPage() {
   const router = useRouter();
-  const { currentUser } = useAuthSession();
-  const { invoices, loading, addInvoice, updateInvoice, deleteInvoice } =
-    useFelInvoices({ companyId: '', currentUserId: '' });
+  const { currentUser, status: authStatus } = useAuthSession();
+  const { workspace, loading: workspaceLoading, error: workspaceError } =
+    useCompanyWorkspace(currentUser);
+  const { invoices, loading, updateInvoice, deleteInvoice } = useFelInvoices({
+    companyId: workspace?.id,
+    currentUserId: currentUser?.uid,
+  });
 
   const [filter, setFilter] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -57,7 +62,7 @@ export default function FelInvoicesListPage() {
     }
   };
 
-  const handleEditStatus = async (id: string) => {
+  const handleEditStatus = (id: string) => {
     const inv = invoices.find((i) => i.id === id);
     if (!inv) return;
     setEditData({ status: inv.status, notes: inv.notes ?? '' });
@@ -84,13 +89,49 @@ export default function FelInvoicesListPage() {
     }
   };
 
-  if (loading) {
+  if (authStatus === 'loading' || workspaceLoading || loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-950">
         <div className="text-center">
           <div className="flex h-8 w-8 items-center justify-center rounded-full border-4 border-brand-primary/30 border-t-brand-primary animate-spin mb-4" />
           <p className="text-slate-400">Cargando facturas FEL…</p>
         </div>
+      </div>
+    );
+  }
+
+  if (!currentUser || authStatus !== 'authenticated') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-950 px-4 text-center">
+        <Card variant="glass" padding="lg" className="max-w-md">
+          <h1 className="text-xl font-bold text-white">Sesión no iniciada</h1>
+          <p className="mt-2 text-sm text-slate-400">
+            Inicia sesión para consultar y registrar facturas FEL.
+          </p>
+          <div className="mt-4 flex justify-center">
+            <Button variant="primary" size="md" onClick={() => router.replace('/login')}>
+              Ir a iniciar sesión
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (workspaceError || !workspace) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-950 px-4 text-center">
+        <Card variant="glass" padding="lg" className="max-w-md">
+          <h1 className="text-xl font-bold text-white">No se pudo cargar la empresa</h1>
+          <p className="mt-2 text-sm text-slate-400">
+            {workspaceError ?? 'No hay un espacio de trabajo disponible para esta cuenta.'}
+          </p>
+          <div className="mt-4 flex justify-center">
+            <Button variant="outline" size="md" onClick={() => router.replace('/')}>
+              Volver al inicio
+            </Button>
+          </div>
+        </Card>
       </div>
     );
   }
@@ -279,7 +320,7 @@ export default function FelInvoicesListPage() {
           <div className="pt-4 flex gap-2">
             <Button
               variant="primary"
-              onClick={() => saveEdit(editingId!)}
+              onClick={() => { if (editingId) void saveEdit(editingId); }}
               className="w-full"
             >
               Guardar Cambios

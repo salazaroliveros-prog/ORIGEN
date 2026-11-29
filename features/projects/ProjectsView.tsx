@@ -1,17 +1,7 @@
 'use client';
 
-import React, { useMemo, useState, startTransition } from 'react';
-import {
-  Plus,
-  Edit2,
-  Archive,
-  ArchiveRestore,
-  Download,
-  Calendar,
-  Building,
-  Image as ImageIcon,
-  X,
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Plus, Edit2, Archive, ArchiveRestore, Download, Image as ImageIcon, X } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { ProjectForm } from '@/components/ProjectForm';
 import { Button } from '@/components/ui/Button';
@@ -63,6 +53,7 @@ export function ProjectsView({
   const [selectedProjectForPhotos, setSelectedProjectForPhotos] = useState<Project | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [submitting, setSubmitting] = useState(false);
 
   const visibleProjects = useMemo(
     () => projects.filter((project) => (project.status === 'Archivado') === showArchived),
@@ -74,10 +65,10 @@ export function ProjectsView({
     return visibleProjects.slice(start, start + pageSize);
   }, [visibleProjects, currentPage, pageSize]);
 
+  // Gasto ejecutado por proyecto: excluye rechazados (no consumen presupuesto).
   const projectSpentById = useMemo(
     () =>
       expenses.reduce((totals, expense) => {
-        // Excluir rechazados: no consumen presupuesto (consistente con sumCountableExpenses).
         if (expense.approvalStatus === 'Rechazado') return totals;
         totals.set(expense.projectId, (totals.get(expense.projectId) ?? 0) + expense.amount);
         return totals;
@@ -111,29 +102,38 @@ export function ProjectsView({
     [quotes]
   );
 
+  const openNew = () => {
+    setEditingProject(null);
+    setFormOpen(true);
+  };
+
   const openEdit = (project: Project) => {
-    const status = project.status;
-    if (status === 'Archivado') return;
-    startTransition(() => {
-      setEditingProject({ ...project, status });
-      setFormOpen(true);
-    });
+    if (project.status === 'Archivado') return;
+    setEditingProject({ ...project, status: project.status });
+    setFormOpen(true);
   };
 
   const openPhotoModal = (project: Project) => {
-    startTransition(() => {
-      setSelectedProjectForPhotos(project);
-      setPhotoModalOpen(true);
-    });
+    setSelectedProjectForPhotos(project);
+    setPhotoModalOpen(true);
   };
 
-  const handlePhotoUploaded = (
-    photoUrl: string,
-    metadata: { filename: string; uploadedAt: string; size: number }
-  ) => {
-    // Aquí podrías guardar la referencia de la foto en el proyecto
-    // Por ahora solo mostramos un toast de éxito
-    toast.success(`Foto guardada para ${selectedProjectForPhotos?.name}`);
+  const handleSave = async (values: ProjectFormValues): Promise<boolean> => {
+    setSubmitting(true);
+    try {
+      const ok = editingProject
+        ? await onUpdateProject(editingProject.id, values)
+        : await onCreateProject(values, onProjectCreated);
+      if (ok) {
+        setFormOpen(false);
+        setEditingProject(null);
+        return true;
+      }
+      toast.error('No se pudo guardar el proyecto.');
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const exportProjects = () => {
@@ -186,14 +186,11 @@ export function ProjectsView({
 
   if (loading) {
     return (
-      <div className="transition-container" style={{ transition: 'fade' }}>
-        <div className="responsive-container safe-area-top safe-area-bottom flex min-h-full items-center justify-center">
-          <div className="space-y-4 text-center">
-            <Skeleton height="48px" width="160px" className="mx-auto" aria-hidden="true" />
-            <Skeleton height="24px" width="200px" className="mx-auto" aria-hidden="true" />
-            <Skeleton height="8px" width="100%" className="mx-auto w-1/2" aria-hidden="true" />
-            <Skeleton height="8px" width="100%" className="mx-auto w-3/4" aria-hidden="true" />
-          </div>
+      <div className="responsive-container safe-area-top safe-area-bottom flex min-h-full items-center justify-center">
+        <div className="space-y-4 text-center">
+          <Skeleton height="48px" width="160px" className="mx-auto" aria-hidden="true" />
+          <Skeleton height="24px" width="200px" className="mx-auto" aria-hidden="true" />
+          <Skeleton height="8px" width="50%" className="mx-auto" aria-hidden="true" />
         </div>
       </div>
     );
@@ -209,14 +206,7 @@ export function ProjectsView({
         actions={
           <div className="flex gap-2">
             {canManageProjects && (
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => {
-                  setEditingProject(null);
-                  setFormOpen(true);
-                }}
-              >
+              <Button variant="primary" size="md" onClick={openNew}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> Nuevo Proyecto
               </Button>
             )}
@@ -233,165 +223,131 @@ export function ProjectsView({
         }
       />
 
-      <div className="grid grid-cols-1 gap-4">
-        <Card variant="elevated" padding="md">
-          <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-brand-secondary" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-slate-300">Listado de Proyectos</h3>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {showArchived ? 'Archivados' : 'Activos'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowArchived((prev) => !prev)}
-                className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/[0.07]"
-              >
-                {showArchived ? 'Ver activos' : 'Ver archivados'}
-              </button>
-            </div>
+      <Card variant="elevated" padding="md">
+        <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <h3 className="text-sm font-semibold text-slate-300">Listado de Proyectos</h3>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {showArchived ? 'Archivados' : 'Activos'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setShowArchived((prev) => !prev);
+                setCurrentPage(1);
+              }}
+              className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/[0.07]"
+            >
+              {showArchived ? 'Ver activos' : 'Ver archivados'}
+            </button>
           </div>
+        </div>
 
-          {visibleProjects.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/10 p-8 text-center">
-              <Building className="mx-auto h-8 w-8 text-slate-600" aria-hidden="true" />
-              <p className="mt-2 text-sm text-slate-400">
-                {showArchived ? 'No hay proyectos archivados.' : 'Aún no hay proyectos registrados.'}
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-800/50">
-                    <tr>
-                      <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Código</th>
-                      <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Proyecto</th>
-                      <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Cliente</th>
-                      <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Estado</th>
-                      <th className="text-right py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Presupuesto</th>
-                      <th className="text-right py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Gasto</th>
-                      <th className="text-center py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-700/30">
-                    {paginatedProjects.map((project) => {
-                      const spent = projectSpentById.get(project.id) ?? project.spentTotal;
-                      const isArchived = project.status === 'Archivado';
-                      return (
-                        <tr key={project.id} className="hover:bg-white/5 transition-colors">
-                          <td className="py-3 px-4 text-sm font-mono text-slate-200">{project.code || project.id}</td>
-                          <td className="py-3 px-4 text-sm text-slate-200">
-                            <div className="font-medium">{project.name}</div>
-                            <div className="text-xs text-slate-500">{project.location}</div>
-                          </td>
-                          <td className="py-3 px-4 text-sm text-slate-200">{project.client}</td>
-                          <td className="py-3 px-4 text-sm">
-                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-slate-700/40 text-slate-200 border border-slate-600/30">
-                              {project.status}
-                            </span>
-                          </td>
-                          <td className="text-right py-3 px-4 text-sm font-mono text-slate-200">
-                            {formatGTQ(project.budgetTotal)}
-                          </td>
-                          <td className="text-right py-3 px-4 text-sm font-mono text-slate-200">
-                            {formatGTQ(spent)}
-                          </td>
-                          <td className="py-3 px-4 text-sm">
-                            <div className="flex gap-1 justify-center">
-                              {canManageProjects && !isArchived && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => openEdit(project)}
-                                  className="text-xs p-2"
-                                >
-                                  <Edit2 className="h-4 w-4" />
-                                </Button>
-                              )}
-                              {canManageProjects && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => void (isArchived ? onRestoreProject(project.id) : onArchiveProject(project.id))}
-                                  className="text-xs p-2"
-                                >
-                                  {isArchived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                                </Button>
-                              )}
+        {visibleProjects.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-white/10 p-8 text-center">
+            <p className="mt-2 text-sm text-slate-400">
+              {showArchived ? 'No hay proyectos archivados.' : 'Aún no hay proyectos registrados.'}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-800/50">
+                  <tr>
+                    <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Código</th>
+                    <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Proyecto</th>
+                    <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Cliente</th>
+                    <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Estado</th>
+                    <th className="text-right py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Presupuesto</th>
+                    <th className="text-right py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Gasto</th>
+                    <th className="text-right py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Avance</th>
+                    <th className="text-center py-3 px-4 text-xs font-bold text-slate-400 uppercase border-b border-slate-700">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-700/30">
+                  {paginatedProjects.map((project) => {
+                    const spent = projectSpentById.get(project.id) ?? project.spentTotal;
+                    const isArchived = project.status === 'Archivado';
+                    return (
+                      <tr key={project.id} className="hover:bg-white/5 transition-colors">
+                        <td className="py-3 px-4 text-sm font-mono text-slate-200">{project.code || project.id}</td>
+                        <td className="py-3 px-4 text-sm text-slate-200">
+                          <div className="font-medium">{project.name}</div>
+                          <div className="text-xs text-slate-500">{project.location}</div>
+                        </td>
+                        <td className="py-3 px-4 text-sm text-slate-200">{project.client}</td>
+                        <td className="py-3 px-4 text-sm">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-slate-700/40 text-slate-200 border border-slate-600/30">
+                            {project.status}
+                          </span>
+                        </td>
+                        <td className="text-right py-3 px-4 text-sm font-mono text-slate-200">{formatGTQ(project.budgetTotal)}</td>
+                        <td className="text-right py-3 px-4 text-sm font-mono text-slate-200">{formatGTQ(spent)}</td>
+                        <td className="text-right py-3 px-4 text-sm font-mono text-slate-200">{project.progressPercent ?? 0}%</td>
+                        <td className="py-3 px-4 text-sm">
+                          <div className="flex gap-1 justify-center">
+                            {canManageProjects && !isArchived && (
+                              <Button variant="outline" size="sm" onClick={() => openEdit(project)} className="text-xs p-2" aria-label="Editar proyecto">
+                                <Edit2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                            {canManageProjects && (
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => openPhotoModal(project)}
+                                onClick={() =>
+                                  void (isArchived ? onRestoreProject(project.id) : onArchiveProject(project.id))
+                                }
                                 className="text-xs p-2"
+                                aria-label={isArchived ? 'Restaurar proyecto' : 'Archivar proyecto'}
                               >
-                                <ImageIcon className="h-4 w-4" />
+                                {isArchived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
                               </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between">
-                <span className="text-xs text-slate-500">
-                  Página {currentPage} de {Math.max(1, Math.ceil(visibleProjects.length / pageSize))}
-                </span>
-                <Pagination
-                  currentPage={currentPage}
-                  pageSize={pageSize}
-                  totalItems={visibleProjects.length}
-                  onPageChange={setCurrentPage}
-                  onPageSizeChange={setPageSize}
-                />
-              </div>
-            </>
-          )}
-        </Card>
-      </div>
-
-      {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-slate-900 p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-white">
-                {editingProject ? 'Editar Proyecto' : 'Nuevo Proyecto'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-white/[0.05] hover:text-white"
-                aria-label="Cerrar formulario"
-              >
-                <X className="h-5 w-5" />
-              </button>
+                            )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openPhotoModal(project)}
+                              className="text-xs p-2"
+                              aria-label="Fotos de avance"
+                            >
+                              <ImageIcon className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            <ProjectForm
-              initialValues={editingProject ?? undefined}
-              onSubmit={async (values) => {
-                const ok = editingProject
-                  ? await onUpdateProject(editingProject.id, values)
-                  : await onCreateProject(values, onProjectCreated);
-                if (ok) {
-                  setFormOpen(false);
-                  setEditingProject(null);
-                  toast.success(editingProject ? 'Proyecto actualizado.' : 'Proyecto creado.');
-                } else {
-                  toast.error('No se pudo guardar el proyecto.');
-                }
-                return ok;
-              }}
-              onCancel={() => setFormOpen(false)}
-              isSubmitting={false}
-            />
-          </div>
-        </div>
-      )}
+
+            <div className="mt-4">
+              <Pagination
+                currentPage={currentPage}
+                pageSize={pageSize}
+                totalItems={visibleProjects.length}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+          </>
+        )}
+      </Card>
+
+      <ProjectForm
+        isOpen={formOpen}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingProject(null);
+        }}
+        onSave={handleSave}
+        editingProject={editingProject}
+      />
 
       {photoModalOpen && selectedProjectForPhotos && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm">
@@ -411,8 +367,10 @@ export function ProjectsView({
             </div>
             <ProjectPhotoDropzone
               projectId={selectedProjectForPhotos.id}
-              projectCode={selectedProjectForPhotos.code}
-              onUpload={handlePhotoUploaded}
+              projectCode={selectedProjectForPhotos.code || selectedProjectForPhotos.id}
+              onPhotoUploaded={() => {
+                toast.success(`Foto guardada para ${selectedProjectForPhotos.name}`);
+              }}
             />
           </div>
         </div>

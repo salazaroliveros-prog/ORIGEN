@@ -382,7 +382,7 @@ export function useProjects({ companyId, currentUserId }: UseProjectsOptions): U
 
       if (project.status !== 'Archivado') {
         log.warn('Attempted to delete non-archived project', { projectId });
-        toast.error('Solo se pueden eliminar proyectos archivados. Archivalo primero.');
+        toast.error('Solo se pueden eliminar proyectos archivados. Archívalo primero.');
         return false;
       }
 
