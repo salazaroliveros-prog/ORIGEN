@@ -202,6 +202,12 @@ jobs:
           npx playwright install-deps chromium
           npm run e2e:install-browser
 
+      - name: Set up Java for Firebase emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
       - name: Run E2E Tests
         run: npm run test:e2e -- --project=chromium
         env:
