@@ -48,23 +48,17 @@ export async function createTestProject(page: Page, project: TestProject): Promi
   // El diálogo se cierra solo cuando el guardado en Firestore fue exitoso.
   await expect(dialog).toBeHidden({ timeout: 20_000 });
 
-  // Esperar a que la lista de proyectos se sincronice desde Firestore y
-  // renderice el selector. En CI el emulador puede tardar más que en local.
-  await page.waitForFunction(
-    () => {
-      const select = document.querySelector('select[aria-label="Proyecto activo"]');
-      return select !== null;
-    },
-    { timeout: 30_000 }
-  );
+  // Recargar para asegurar que la página lea los proyectos recién creados
+  // desde Firestore (el emulador puede tener replicación retardada en CI).
+  await page.reload({ waitUntil: 'networkidle' });
 
   // La sincronización se confirma en el selector accesible. No buscar el código
   // en toda la página: la opción HTML del <select> existe en el DOM, pero no
   // es texto visible y puede ser el primer resultado de getByText().
   const projectSelector = page.getByRole('combobox', { name: 'Proyecto activo' });
-  await expect(projectSelector).toBeVisible({ timeout: 15_000 });
+  await expect(projectSelector).toBeVisible({ timeout: 60_000 });
   const projectOption = projectSelector.locator('option').filter({ hasText: project.code });
-  await expect(projectOption).toHaveCount(1, { timeout: 30_000 });
+  await expect(projectOption).toHaveCount(1, { timeout: 60_000 });
 }
 
 /**
@@ -84,12 +78,12 @@ export async function selectActiveProject(page: Page, code: string): Promise<voi
   }
 
   const selector = page.getByRole('combobox', { name: 'Proyecto activo' });
-  await expect(selector).toBeVisible({ timeout: 15_000 });
+  await expect(selector).toBeVisible({ timeout: 60_000 });
 
   // El proyecto llega por la suscripción de Firestore: esperar la opción
   // antes de seleccionarla evita carreras entre creación y cambio de contexto.
   const option = selector.locator('option').filter({ hasText: code }).first();
-  await expect(option).toHaveCount(1, { timeout: 30_000 });
+  await expect(option).toHaveCount(1, { timeout: 60_000 });
   const projectId = await option.getAttribute('value');
   if (!projectId) throw new Error(`No se encontró el ID del proyecto ${code}.`);
   await selector.selectOption(projectId);
@@ -114,9 +108,9 @@ export async function waitForProjectPersisted(page: Page, code: string): Promise
     // E2E) antes de que exista el selector de proyectos.
     await ensureAuthenticated(probe);
     const projectSelector = probe.getByRole('combobox', { name: 'Proyecto activo' });
-    await expect(projectSelector).toBeVisible({ timeout: 30_000 });
+    await expect(projectSelector).toBeVisible({ timeout: 60_000 });
     const projectOption = projectSelector.locator('option').filter({ hasText: code });
-    await expect(projectOption).toHaveCount(1, { timeout: 30_000 });
+    await expect(projectOption).toHaveCount(1, { timeout: 60_000 });
   } finally {
     await probe.close();
   }
