@@ -297,7 +297,7 @@ jobs:
   # JOB 7: DEPLOY TO PRODUCTION
   # ========================================
   deploy-production:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && secrets.VERCEL_TOKEN != ''
     runs-on: ubuntu-24.04
     name: Deploy to Production
     needs: [build, test, e2e]
@@ -310,16 +310,27 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Deploy to Vercel Production
-        continue-on-error: true
-        uses: vercel/action@v8
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
-          production: true
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
+
+      - name: Deploy to Vercel Production
+        run: |
+          vercel --token="${{ secrets.VERCEL_TOKEN }}" \
+                 --scope="${{ secrets.VERCEL_ORG_ID }}" \
+                 --prod \
+                 --yes
         env:
-          VERCEL_ENV: production
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
       - name: Wait for deployment
         run: sleep 30
@@ -397,6 +408,26 @@ jobs:
                   "text": {
                     "type": "mrkdwn",
                     "text": "*❌ Production Deploy FAILED*\n\n📝 Commit: ${{ github.sha }}\n👤 Author: ${{ github.actor }}\n\n🔗 Check logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+                  }
+                }
+              ]
+            }
+        continue-on-error: true
+
+      - name: Notify Slack - Skipped (no secrets)
+        if: cancelled() || secrets.VERCEL_TOKEN == ''
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          payload: |
+            {
+              "text": "⏭️ ORIGEN ERP - Production Deploy Skipped",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*⏭️ Production Deploy Skipped*\n\nSecrets de Vercel no configurados (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID).\n\n📝 Commit: ${{ github.sha }}\n👤 Author: ${{ github.actor }}"
                   }
                 }
               ]
