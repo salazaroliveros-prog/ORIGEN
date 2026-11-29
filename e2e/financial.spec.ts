@@ -44,6 +44,15 @@ test.describe.serial('Sección Gastos & Facturas', () => {
     // Navegar a la sección de gastos
     await page.getByRole('tab', { name: 'Gastos & Facturas' }).first().click();
     await page.waitForTimeout(2000);
+
+    // El proyecto se creó en `beforeAll` (contexto distinto). Al abrir un
+    // contexto nuevo por prueba, Firestore necesita volver a cargar los
+    // proyectos y poblar el selector "Proyecto activo". Esperarlo de forma
+    // activa evita carreras entre el login y la suscripción del emulador.
+    const projectSelector = page.getByRole('combobox', { name: 'Proyecto activo' });
+    await expect(projectSelector).toBeVisible({ timeout: 60_000 });
+    const projectOption = projectSelector.locator('option').filter({ hasText: PROJECT_CODE });
+    await expect(projectOption).toHaveCount(1, { timeout: 60_000 });
   });
 
   test('la sección Gastos & Facturas muestra el botón para registrar un gasto', async ({
