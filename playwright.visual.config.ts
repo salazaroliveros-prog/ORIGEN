@@ -15,7 +15,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: [
-    ['html', { outputFolder: 'test-results/visual-html' }],
+    ['html', { outputFolder: 'playwright-report/visual-html' }],
     ['json', { outputFile: 'test-results/visual.json' }],
     ['junit', { outputFile: 'test-results/visual-junit.xml' }],
     ['list'],
@@ -135,7 +135,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: true,
     timeout: 120000,
   },
 });
