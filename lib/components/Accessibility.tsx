@@ -10,7 +10,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { AlertCircle } from 'lucide-react';
 
 // FEATURE 5.1: Color contrast checker (WCAG AA)
@@ -58,7 +58,8 @@ export function AccessibleInput({
   'aria-label': ariaLabel,
   ...props
 }: AccessibleInputProps) {
-  const inputId = id || `input-${Math.random().toString(36).substr(2, 9)}`;
+  const generatedId = useId();
+  const inputId = id || `input-${generatedId}`;
   const errorId = `${inputId}-error`;
   const hintId = `${inputId}-hint`;
 
@@ -119,7 +120,8 @@ export function AccessibleSelect({
   'aria-label': ariaLabel,
   ...props
 }: AccessibleSelectProps) {
-  const selectId = id || `select-${Math.random().toString(36).substr(2, 9)}`;
+  const generatedId = useId();
+  const selectId = id || `select-${generatedId}`;
   const errorId = `${selectId}-error`;
   const hintId = `${selectId}-hint`;
 

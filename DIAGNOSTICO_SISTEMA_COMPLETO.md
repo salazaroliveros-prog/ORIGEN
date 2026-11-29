@@ -70,11 +70,11 @@
 ### Credenciales Verificadas (.env.local)
 
 ```env
-Project ID: origen-erp-guatemala
-API Key: AIzaSyDJ2pF5j_1jwuKFqYPoglDX9vFUw2g5YHI
-Auth Domain: origen-erp-guatemala.firebaseapp.com
-App ID: 1:893831571998:web:4e38903eeb0dff05011c0f
-Storage Bucket: origen-erp-guatemala.firebasestorage.app
+Project ID: _(configurado en Vercel / .env.local)_
+API Key: _(configurar en Vercel; no commitear el valor real)_
+Auth Domain: _(configurado en Vercel / .env.local)_
+App ID: _(configurado en Vercel / .env.local)_
+Storage Bucket: _(configurado en Vercel / .env.local)_
 ```
 
 ### Credenciales de Admin (Pruebas)
