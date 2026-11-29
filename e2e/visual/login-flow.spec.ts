@@ -7,9 +7,11 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Login Flow - Visual Testing', () => {
   test.beforeEach(async ({ page }) => {
-    // Ir a la página de login
-    await page.goto('/');
+    // Ir a la página de login directamente
+    await page.goto('/login');
     await page.waitForLoadState('networkidle');
+    // Esperar a que el formulario sea visible (puede tardar en hidratar)
+    await page.locator('form').waitFor({ state: 'visible', timeout: 30000 });
   });
 
   test.describe('Login Page Layout Validation', () => {

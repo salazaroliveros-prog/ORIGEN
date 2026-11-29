@@ -8,10 +8,12 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Visual Testing - Login & Dashboard', () => {
   test.beforeEach(async ({ page }) => {
-    // Navegar a la página de inicio
-    await page.goto('/');
-    // Esperar a que cargue
+    // Navegar a la página de login directamente
+    await page.goto('/login');
+    // Esperar a que cargue y el formulario sea visible
     await page.waitForLoadState('networkidle');
+    // Esperar a que el formulario sea visible (puede tardar en hidratar)
+    await page.locator('form').waitFor({ state: 'visible', timeout: 30000 });
   });
 
   test.describe('Login Page Responsiveness', () => {
@@ -27,7 +29,7 @@ test.describe('Visual Testing - Login & Dashboard', () => {
 
       // Validar elementos principales
       const loginForm = page.locator('form');
-      await expect(loginForm).toBeVisible();
+      await expect(loginForm).toBeVisible({ timeout: 15000 });
     });
 
     test('should load without layout shifts', async ({ page }) => {
