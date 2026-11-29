@@ -88,3 +88,5 @@ export default [
   },
   eslintConfigPrettier,
 ];
+
+export default config;

@@ -55,7 +55,7 @@ export function Modal({
       <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
         <FocusTrap isActive onEscape={closeOnEscape ? onClose : undefined} returnFocus>
           <div
-            className={`pointer-events-auto w-full ${maxWidthMap[maxWidth]} rounded-2xl border border-white/15 bg-white/[0.03] shadow-lg backdrop-blur-sm ${className}`}
+            className={`pointer-events-auto w-full ${maxWidthMap[maxWidth]} rounded-2xl border border-white/15 bg-white/[0.03] shadow-lg backdrop-blur-sm overflow-y-auto padding-bottom env(safe-area-inset-bottom) ${className}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby={title ? titleId : undefined}

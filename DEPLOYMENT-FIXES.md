@@ -13,7 +13,7 @@ title: Vercel deployment fix summary — ORIGEN ConstructERP
 
 - `TOKEN_VERCEL=[Tu token de Vercel aquí]`
 - `TOKEN_GITHUB=[Tu token de GitHub aquí]`
-- `GOOGLE_CLIENT_ID=893831571998-0gddqv63u8lain61j1svpdfs4pcm44rh.apps.googleusercontent.com`
+- `GOOGLE_CLIENT_ID=[tu Google OAuth Client ID]`
 
 **Solution:** Removed these sensitive values from `.env`. They should be configured via Vercel Dashboard.
 

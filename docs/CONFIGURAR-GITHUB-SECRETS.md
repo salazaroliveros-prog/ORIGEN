@@ -34,7 +34,7 @@ For each variable, add:
 #### NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
-- **Value:** `origen-erp-guatemala.firebaseapp.com`
+- **Value:** _(tu auth domain, p. ej. tu-proyecto.firebaseapp.com)_
 
 #### NEXT_PUBLIC_FIREBASE_APP_ID
 
@@ -44,7 +44,7 @@ For each variable, add:
 #### NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
 
 - **Name:** `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`
-- **Value:** `origen-erp-guatemala.firebasestorage.app`
+- **Value:** _(tu storage bucket, p. ej. tu-proyecto.firebasestorage.app)_
 
 #### NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
 
