@@ -37,12 +37,12 @@ ACTUAL (88.5 por ciento):
 
 ### Fase 1: Crítico (semana 1 a 2)
 
-| Tarea                     | Esfuerzo | Impacto | Estado   |
-| ------------------------- | -------- | ------- | -------- |
-| 1.1 Límite de velocidad   | 2 días   | Alto    | ✅ Hecho |
-| 1.2 Validación de entrada | 3 días   | Alto    | ✅ Hecho |
-| 1.3 Error Boundaries      | 1 día    | Medio   | ✅ Hecho |
-| 1.4 Pruebas E2E completas | 4 días   | Alto    | ✅ Hecho |
+| Tarea                     | Esfuerzo | Impacto | Estado        |
+| ------------------------- | -------- | ------- | ------------- |
+| 1.1 Límite de velocidad   | 2 días   | Alto    | ✅ Hecho      |
+| 1.2 Validación de entrada | 3 días   | Alto    | ✅ Hecho      |
+| 1.3 Error Boundaries      | 1 día    | Medio   | ✅ Hecho      |
+| 1.4 Pruebas E2E completas | 4 días   | Alto    | ✅ Hecho      |
 | 1.5 Documentación de API  | 3 días   | Medio   | ⚠️ En proceso |
 
 Subtotal: 13 días — Crítico  

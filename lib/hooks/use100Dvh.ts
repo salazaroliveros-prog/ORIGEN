@@ -1,10 +1,10 @@
 /**
  * Hook personalizado para manejar 100dvh vs 100vh en iOS.
- * 
+ *
  * En iOS, 100vh puede ser inconsistente debido a las barras de navegación dinámicas.
  * Este hook provee el valor de 1vh basado en el height del viewport.
  * Los safe-area-insets se manejan mediante CSS `env()` en el root :root.
- * 
+ *
  * Usage:
  *   const vh = use100Dvh() // Returns 1vh value in pixels
  *   const height = `calc(100dvh - 80px)` // Use with CSS
