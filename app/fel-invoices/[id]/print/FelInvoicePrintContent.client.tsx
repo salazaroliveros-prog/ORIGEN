@@ -40,7 +40,6 @@ export function FelInvoicePrintContent({ invoiceId }: { invoiceId: string }) {
     setPrinting(true);
     window.print();
     setPrinting(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice?.id]);
 
   const handlePrint = () => {

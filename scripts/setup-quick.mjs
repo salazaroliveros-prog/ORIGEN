@@ -22,10 +22,10 @@ const ADMIN_PASSWORD = 'AngelDarioJose.2026';
 const COMPANY_ID = 'empresa-origen';
 const COMPANY_NAME = 'ConstructERP Guatemala';
 
-function loadEnvFile(filePath: string): Record<string, string> {
+function loadEnvFile(filePath) {
   try {
     const content = readFileSync(filePath, 'utf8');
-    const env: Record<string, string> = {};
+    const env = {};
     for (const rawLine of content.split(/\r?\n/)) {
       const line = rawLine.trim();
       if (!line || line.startsWith('#')) continue;
@@ -47,7 +47,7 @@ function loadEnvFile(filePath: string): Record<string, string> {
   }
 }
 
-async function identityToolkitRequest(apiKey: string, endpoint: string, body: any) {
+async function identityToolkitRequest(apiKey, endpoint, body) {
   const url = `https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${apiKey}`;
   const response = await fetch(url, {
     method: 'POST',
@@ -58,7 +58,7 @@ async function identityToolkitRequest(apiKey: string, endpoint: string, body: an
   return { ok: response.ok, status: response.status, data };
 }
 
-async function signUpUser(apiKey: string, email: string, password: string) {
+async function signUpUser(apiKey, email, password) {
   console.log(`\n👤 Creando usuario en Firebase Auth...`);
   console.log(`   Email: ${email}`);
 
@@ -99,7 +99,7 @@ async function signUpUser(apiKey: string, email: string, password: string) {
   return signUpResult.data.localId;
 }
 
-async function seedFirestore(apiKey: string, adminUid: string) {
+async function seedFirestore(apiKey, adminUid) {
   console.log('\n🌱 Sembrando base de datos Firestore...');
 
   const PROJECTS = [
@@ -222,7 +222,7 @@ async function main() {
     console.log('║  Página de login:    http://localhost:3000/login              ║');
     console.log('╚═══════════════════════════════════════════════════════════════╝\n');
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('\n╔═══════════════════════════════════════════════════════════════╗');
     console.error('║  ❌ ERROR                                                      ║');
     console.error('╠═══════════════════════════════════════════════════════════════╣');

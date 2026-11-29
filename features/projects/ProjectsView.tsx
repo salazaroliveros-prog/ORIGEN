@@ -122,7 +122,7 @@ export function ProjectsView({
     setSubmitting(true);
     try {
       const ok = editingProject
-        ? await onUpdateProject(editingProject.id, values)
+        ? await onUpdateProject(editingProject.id as string, values)
         : await onCreateProject(values, onProjectCreated);
       if (ok) {
         setFormOpen(false);

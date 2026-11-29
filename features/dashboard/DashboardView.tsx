@@ -252,22 +252,47 @@ export function DashboardView({
         </Card>
         {visibleWidgets.cashFlow && (
           <Card variant="elevated" padding="md">
-            <CashFlowProjectionChart projects={filteredProjects} company={company} />
+            <CashFlowProjectionChart
+              projects={filteredProjects}
+              milestones={milestones}
+              activeProjectId={displayedActiveProjectId}
+              onSelectProject={onSelectProject}
+            />
           </Card>
         )}
         {visibleWidgets.expensesHistogram && (
           <Card variant="elevated" padding="md">
-            <MonthlyExpensesHistogram expenses={expenses} projects={filteredProjects} currency="GTQ" />
+            <MonthlyExpensesHistogram
+              expenses={expenses}
+              projects={filteredProjects}
+              company={company}
+              currency="GTQ"
+              activeProjectId={displayedActiveProjectId}
+              onSelectProject={onSelectProject}
+            />
           </Card>
         )}
         {visibleWidgets.budgetUtilization && (
           <Card variant="elevated" padding="md">
-            <D3BudgetUtilizationChart projects={filteredProjects} currency="GTQ" />
+            <D3BudgetUtilizationChart
+              projects={filteredProjects}
+              activeProjectId={displayedActiveProjectId}
+              onSelectProject={onSelectProject}
+              company={company}
+              currency="GTQ"
+            />
           </Card>
         )}
         {visibleWidgets.laborCosts && (
           <Card variant="elevated" padding="md">
-            <LaborProductivityChart employees={employees} attendance={attendance} currency="GTQ" />
+            <LaborProductivityChart
+              employees={employees}
+              attendance={attendance}
+              projects={filteredProjects}
+              activeProjectId={displayedActiveProjectId}
+              company={company}
+              currency="GTQ"
+            />
           </Card>
         )}
         <Card variant="elevated" padding="md" className={visibleWidgets.projectBreakdown ? '' : 'hidden'}>
