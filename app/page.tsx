@@ -11,14 +11,14 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthSession } from '@/lib/hooks/useAuthSession';
-import { useCompanyOnboarding } from '@/lib/hooks/useCompanyOnboarding';
+import { useHasCompany } from '@/lib/hooks/useHasCompany';
 import { ClientOnlyApp } from '@/components/ClientOnlyApp';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
 
 export default function Page() {
   const router = useRouter();
   const { currentUser, status } = useAuthSession();
-  const { hasCompany, loading: checkingCompany } = useCompanyOnboarding();
+  const { hasCompany, loading: checkingCompany } = useHasCompany(currentUser);
   const mounted = typeof window !== 'undefined';
 
   // Redireccionar a /login cuando no haya sesión activa y no se esté cargando
@@ -39,7 +39,7 @@ export default function Page() {
   }, [status, currentUser, hasCompany, checkingCompany, mounted, router]);
 
   // Mientras se resuelve el estado de auth o onboarding, mostrar esqueleto ligero
-  if (!mounted || status === 'loading' || checkingCompany) {
+  if (!mounted || status === 'loading' || (status === 'authenticated' && checkingCompany)) {
     return <LoadingScreen message="Cargando ConstructERP Guatemala…" />;
   }
 

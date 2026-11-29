@@ -246,6 +246,8 @@ export const PAYROLL_RATES = {
 };
 
 /**
+ * @deprecated Usa `calculateEmployeePayroll` de `@/lib/guatemalanPayroll` (motor canónico de la UI).
+ * Este cálculo se conserva solo por compatibilidad con tests históricos; no lo uses en UI/PDF.
  * Calculates employee payroll for a given period
  * @param employee Employee record with daily rate
  * @param daysWorked Days worked in period

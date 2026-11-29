@@ -180,6 +180,13 @@ describe('sumCountableExpenses / isCountableExpense', () => {
     expect(isCountableExpense(expenses[2])).toBe(false);
     expect(sumCountableExpenses(expenses)).toBe(4000);
   });
+  it('excludes rejected expenses from calculateProjectSpentById', () => {
+    const list = [
+      expense({ id: 'r1', projectId: 'proj-1', amount: 1000 }),
+      expense({ id: 'r2', projectId: 'proj-1', amount: 900, approvalStatus: 'Rechazado' }),
+    ];
+    expect(calculateProjectSpentById(list, 'proj-1')).toBe(1000);
+  });
 });
 
 describe('deriveProjectsFinancials', () => {
