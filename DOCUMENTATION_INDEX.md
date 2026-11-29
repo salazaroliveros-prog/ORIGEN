@@ -23,7 +23,7 @@ Estado del proyecto: 100 % completo, listo para producción
 👉 **Leer primero:** [`IMPLEMENTATION_GUIDE.md`](./IMPLEMENTATION_GUIDE.md)
 
 - Configuración paso a paso
-- Integración de código
+- Integración de código (usar `useProjectData.ts` no `useProjectDataEnhanced.ts`)
 - Ejecución de pruebas
 
 ### Para QA/testers

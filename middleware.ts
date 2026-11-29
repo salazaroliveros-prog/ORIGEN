@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { rateLimit, rateLimitMiddleware } from '@/lib/security';
 
 const ALLOWED_ORIGINS = [
   'http://localhost:3000',
@@ -16,6 +17,17 @@ export function middleware(request: NextRequest) {
 
   // CSRF protection for state-changing API methods
   if (isApiPath && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
+    // Get IP from headers (Next.js x-forwarded-for or x-real-ip)
+  const forwarded = request.headers.get('x-forwarded-for');
+  const realIp = request.headers.get('x-real-ip');
+  const clientIp = forwarded ? forwarded.split(',')[0].trim() : (realIp || 'unknown');
+
+  // Apply rate limiting
+  const rateLimitResult = rateLimitMiddleware(clientIp);
+  if (rateLimitResult) {
+    return rateLimitResult;
+  }
+
     const isSameOrigin =
       ALLOWED_ORIGINS.includes(origin) ||
       (referer && ALLOWED_ORIGINS.some((o) => referer.startsWith(o)));
