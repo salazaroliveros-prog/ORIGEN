@@ -8,7 +8,6 @@ import {
   updateExpenseToFirestore,
   deleteExpenseFromFirestore,
 } from '@/lib/firebaseService';
-import { validateExpenseRecord } from '@/lib/validation/entity.schemas';
 import { toast } from 'react-hot-toast';
 import { notifySyncEnd } from '../useFirebaseSyncStatus';
 import { createLogger } from '@/lib/utils/logger';
