@@ -13,6 +13,7 @@ permissions:
 jobs:
   visual-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -84,6 +85,12 @@ jobs:
           name: playwright-screenshots
           path: screenshots/
           retention-days: 30
+
+      - name: Kill background processes
+        if: always()
+        run: |
+          pkill -f "firebase-emulator" || true
+          pkill -f "npm run dev" || true
 
       - name: Publish test results
         if: always()
