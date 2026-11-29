@@ -38,9 +38,17 @@ jobs:
       - name: Start Firebase emulators
         run: |
           npx firebase-tools@15.24.0 emulators:start --only auth,firestore,storage --project demo-origen-erp-test &
-          npx wait-on http://localhost:9099 --timeout 60000
-          npx wait-on http://localhost:8080 --timeout 60000
-          npx wait-on http://localhost:9199 --timeout 60000
+          # Wait for emulators to be ready with retries
+          for port in 9099 8080 9199; do
+            for i in {1..30}; do
+              if nc -z 127.0.0.1 $port; then
+                echo "Port $port is ready"
+                break
+              fi
+              echo "Waiting for port $port... ($i/30)"
+              sleep 2
+            done
+          done
         env:
           FIREBASE_EMULATOR_HUB_HOST: 0.0.0.0
 
